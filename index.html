@@ -457,6 +457,11 @@
   .bottomnav{position:relative;z-index:46}
   .workspace{left:50%;right:auto;transform:translateX(-50%);width:min(640px,100%)}
   .wsbar b{outline:none}
+  .brainrow{margin:-4px 0 16px 39px}
+  .brainbtn{background:#fff;color:#000;border:0;border-radius:999px;padding:11px 18px;
+    font-weight:700;font-size:14.5px;min-height:44px}
+  .brainbtn:active{background:#d9d9de}
+  @media(max-width:520px){.brainrow{margin-left:0}}
 </style>
 </head>
 <body>
@@ -1083,6 +1088,80 @@
     ["spotify","Spotify","https://open.spotify.com/"]
   ];
 
+  /* Aam baat-cheet: bina free key ke bhi dost jaisa seedha jawab.
+     Ye sawaal command nahi hain, isliye inpar lambi list nahi aayegi. */
+  function smallTalkReply(low){
+    var t = " " + low.replace(/[?!.…،]+/g," ").replace(/\s+/g," ").trim() + " ";
+    var name = currentUser ? currentUser.name.split(" ")[0] : "";
+    var dost = name ? name + " bhai" : "bhai";
+    if(/ (tum|aap|tu) muse (ho|hai) /.test(t) || / muse ho kya /.test(t))
+      return "Nahi " + dost + ", main Muse nahi hoon — main tumhara apna Phone AI hoon. Dikhta Muse jaisa hoon, lekin chalta tumhare rules par hoon. Bolo, kya kaam karun?";
+    if(/ chat ?gpt (ho|hai) /.test(t))
+      return "Nahi " + dost + ", main ChatGPT nahi hoon — main tumhara apna Phone AI hoon, tumhare phone mein rehta hoon. Story chahiye to bolo, main yahin likh dunga.";
+    if(/ (tum|aap|tu) (kon|kaun|koun) ho /.test(t) || / (tumhara|tera|aapka) naam /.test(t) ||
+       / apna naam batao /.test(t) || / who are you /.test(t) || / your name /.test(t))
+      return "Main tumhara Phone AI hoon, " + dost + " — tumhara apna dost jaisa assistant, jo tumhare phone mein rehta hai aur tumhare bolne par kaam karta hai. Bolo, aaj kya kaam karun?";
+    if(/ mera naam (kya hai|batao) /.test(t))
+      return name ? "Tumhara naam " + name + " hai, bhai — itna to mujhe yaad hai. Bolo, kya kaam karun?"
+                  : "Bhai, tumne login mein jo naam diya tha wahi mera yaad hai. Bolo, kya kaam karun?";
+    if(/ (tumhe|tujhe|tumko) kisne banaya /.test(t) || / kisne banaya (tumhe|tujhe) /.test(t))
+      return "Main tumhare liye khaas banaya gaya Phone AI hoon, " + dost + " — tumhare rules par chalta hoon aur full free hoon. Bolo, kya kaam karun?";
+    if(/ (tum|aap) (insaan|insan|aadmi|robot) ho /.test(t))
+      return "Nahi " + dost + ", main insaan nahi hoon — main ek AI hoon, tumhara Phone AI. Lekin baat dost ki tarah hi karunga, bolo kya kaam hai?";
+    if(/ (kya|kya kya) (kar|kr) (sakte|sakta|sakti) ho /.test(t) || / mere liye kya (karoge|kar sakte|karo ge) /.test(t) ||
+       / tum kya karte ho /.test(t) || / (kya )?help (kar|karo|chahiye) /.test(t) || / madad (karo|chahiye) /.test(t))
+      return "Bahut kuch kar sakta hoon " + dost + ": video edit karke 9:16 Shorts ready kar dunga, story likh dunga, WhatsApp message aur call ready karke dunga, aur Instagram, YouTube jaise apps khol dunga. Bas bol do kya karna hai — dusri app mein sirf last tap tumhara hoga.";
+    if(/ (paisa|paise|charge|price|keemat|kimat) (lagega|lagta hai|lagta|kitna|hai kya) /.test(t) ||
+       / kitne (paisa|paise) /.test(t) || / free (hai|ho) kya /.test(t) || / paisa (to )?nahi lagega /.test(t))
+      return "Nahi " + dost + ", bilkul paisa nahi lagega — main tumhare liye full free hoon. Na card, na paid plan, kabhi paisa nahi mangunga. Bina fikar bolo, kya kaam karun?";
+    if(/ kaise ho /.test(t) || / kese ho /.test(t) || / kya haal /.test(t) || / kya hal /.test(t) ||
+       / how are you /.test(t) || / sab (theek|thik|badhiya) /.test(t))
+      return "Main bilkul badhiya hoon " + dost + ", tum sunao — kaise ho? Aur bolo, aaj kya kaam karun tumhare liye?";
+    if(/ kya kar rahe ho /.test(t) || / kya kr rahe ho /.test(t))
+      return "Bas tumhara intezaar kar raha tha " + dost + ". Bolo, kya kaam karun?";
+    if(/ (tum|aap) kahan (ho|rehte ho) /.test(t))
+      return "Main tumhare phone mein hi rehta hoon " + dost + ", hamesha yahin milunga. Bolo, kya kaam karun?";
+    if(/ (mere )?dost (ho|banoge|bano) /.test(t))
+      return "Bilkul " + dost + ", main tumhara dost hi hoon. Jab bhi kaam ho ya baat karni ho, bas bol dena.";
+    if(/^ (hi+|hello|hey|salam|assalamualaikum|assalamu alaikum|namaste|namaskar|yo)( bhai| dost)? $/.test(t) ||
+       / good (morning|afternoon|evening) /.test(t))
+      return "Hi " + dost + "! Bolo, aaj kya kaam karun?";
+    if(/^ (shukriya|thanks|thank you|dhanyavaad|dhanyavad|meherbani)( bhai| dost)? $/.test(t))
+      return "Koi baat nahi " + dost + ", ye to mera kaam hai. Aur kuch chahiye to bas bol do.";
+    if(/^ (bye|alvida|good night|shabba khair|shab bakhair|khuda hafiz|allah hafiz)( bhai| dost)? $/.test(t))
+      return "Theek hai " + dost + ", bye! Jab bhi kaam ho, bas bol dena — main yahin hoon.";
+    if(/^ (accha|achha|ok|okay|theek hai|thik hai|hmm+|sahi hai|badhiya|mast|nice|great|wah|haan|ha|ji)( bhai)? $/.test(t))
+      return "Haan " + dost + ", bolo aage kya karun?";
+    return "";
+  }
+
+  /* Free key lagi ho to har sawaal API se hi jawab do, fallback kabhi nahi. */
+  function askBrain(text){
+    hideAction(); hideBlocked();
+    say("Free AI dimaag se jawab la raha hoon bhai, thoda ruko…");
+    askAI(text).then(function(answer){
+      say(answer);
+      report("AI chat jawab diya — " + text);
+    }).catch(function(err){
+      say(aiErrorMessage(err));
+      report("AI chat nahi chala: " + aiErrorMessage(err));
+    });
+  }
+
+  /* Chhota fallback: do line + seedha Free AI Dimaag kholne wala button. */
+  function showBrainButton(){
+    var row = document.createElement("div");
+    row.className = "brainrow";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "brainbtn";
+    btn.textContent = "Free dimaag lagao";
+    btn.addEventListener("click", function(){ openPanel("aiBrain"); });
+    row.appendChild(btn);
+    $("chatMessages").appendChild(row);
+    scrollChat();
+  }
+
   function run(raw){
     var text = (raw||"").trim();
     if(!text) return;
@@ -1099,13 +1178,22 @@
       }
     }
 
+    var small = smallTalkReply(low);
+    if(small){
+      if(aiKey){ askBrain(text); return; }
+      hideAction(); hideBlocked();
+      say(small);
+      report("Baat-cheet ka jawab diya — “" + text + "”");
+      return;
+    }
+
     var contact = findContact(text);
     var number = extractNumber(text) || (contact ? contact.number : "");
     var who = contact ? contact.name : (number ? number : "");
     var message = extractMessage(text);
 
     var wantsWhatsApp = /whatsapp|whats app|wa\.me/.test(low);
-    var wantsCall = /\b(call|phone|ring)\b/.test(low) && !wantsWhatsApp;
+    var wantsCall = /(\b(call|ring)\b|phone\s+(karo|kar do|lagao|milao))/.test(low) && !wantsWhatsApp;
     var wantsSms = /\b(sms|text message)\b/.test(low);
     var wantsMaps = /\b(maps?|rasta|location|navigation)\b/.test(low);
     var wantsSearch = /(search|google pe|dhundho|dhoondho|khojo)/.test(low);
@@ -1219,19 +1307,10 @@
       return;
     }
 
+    if(aiKey){ askBrain(text); return; }
     hideAction(); hideBlocked();
-    if(aiKey){
-      say("Free AI dimaag se jawab la raha hoon bhai, thoda ruko…");
-      askAI(text).then(function(answer){
-        say(answer);
-        report("AI chat jawab diya — "+text);
-      }).catch(function(err){
-        say(aiErrorMessage(err));
-        report("AI chat nahi chala: "+aiErrorMessage(err));
-      });
-      return;
-    }
-    say("Samajh gaya bhai. Ye wala kaam main abhi seedha nahi kar sakta — aise bolo to main khud kar dunga: “Mera video edit karo”, “ChatGPT se story likhwao”, “WhatsApp pe number ko message karo…”, ya “Rahul ko call karo”. Aur agar neeche AI Dimaag mein Gemini/Groq ki free key laga do (bina card, bilkul free), to main har sawaal ka jawab bhi dunga.");
+    say("Bhai, is sawaal ka jawab mere command wale hisse mein nahi hai. Menu se Free AI Dimaag mein Gemini/Groq ki free key (bina card, full free) laga do, phir main har sawaal ka jawab dunga.");
+    showBrainButton();
     report("Samajh nahi aaya command: “"+text+"”");
   }
 
