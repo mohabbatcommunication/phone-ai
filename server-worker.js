@@ -66,11 +66,11 @@ async function fetchText(url, ms) {
       },
     });
     const type = res.headers.get("content-type") || "";
-    if (!res.ok || !/(text|html|xml|json)/i.test(type)) return null;
+    if (!res.ok || !/(text|html|xml|json)/i.test(type)) return { url: res.url || url, html: "", status: res.status };
     const raw = await res.text();
-    return { url: res.url || url, html: raw.slice(0, 400000) };
+    return { url: res.url || url, html: raw.slice(0, 400000), status: res.status };
   } catch (e) {
-    return null;
+    return { url: url, html: "", status: 0 };
   } finally {
     clearTimeout(timer);
   }
@@ -117,37 +117,130 @@ function ddgRealUrl(href) {
   return h;
 }
 
-/* Free web search, bina kisi key ke: pehle DuckDuckGo, phir Bing RSS. */
-async function webSearch(query) {
+/* Free web search, bina kisi key ke. Cloudflare se kuch search site jawab
+   nahi deti / rok deti hain, isliye kai raste ek-ek karke try hote hain:
+   Mojeek, DuckDuckGo Lite, DuckDuckGo HTML, Bing HTML, Bing RSS, Brave,
+   Ecosia, Yahoo, DuckDuckGo Instant Answer, Wikipedia. Ek fail ho to dusra.
+   Phir bhi khaali rahe to Gemini google_search grounding try hota hai.
+   Har raste ka haal debug mein jaata hai taaki app dusra rasta le sake. */
+async function webSearch(query, apiKey) {
   const results = [];
   const seen = new Set();
+  const debug = [];
   function add(title, url, snippet) {
-    url = ddgRealUrl(url);
+    url = ddgRealUrl(String(url || "").trim());
     if (!url || !isPublicUrl(url) || seen.has(url)) return;
-    if (/duckduckgo\.com|bing\.com\/search|google\.com\/search/.test(url)) return;
+    if (/duckduckgo\.com|bing\.com\/search|google\.com\/search|brave\.com\/search|mojeek\.com\/search|ecosia\.org\/search|search\.yahoo\.com/.test(url)) return;
+    const t = stripTags(title).slice(0, 140);
+    if (t.length < 3) return;
     seen.add(url);
-    results.push({ title: stripTags(title).slice(0, 140) || url, url: url, snippet: stripTags(snippet).slice(0, 320) });
+    results.push({ title: t, url: url, snippet: stripTags(snippet).slice(0, 320) });
+  }
+  async function trySource(name, url, parse) {
+    if (results.length >= 5) return;
+    const before = results.length;
+    const page = await fetchText(url, 8000);
+    let status = page ? page.status : 0;
+    if (page && page.html) { try { parse(page.html); } catch (e) {} }
+    debug.push({ source: name, status: status, found: results.length - before });
+  }
+  const q = encodeURIComponent(query);
+
+  await trySource("mojeek", "https://www.mojeek.com/search?q=" + q, function (html) {
+    let m; const re = /<a[^>]+class="[^"]*\btitle\b[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]{0,500}?(?:<p[^>]+class="[^"]*\bs\b[^"]*"[^>]*>([\s\S]*?)<\/p>)?/g;
+    while ((m = re.exec(html)) && results.length < 6) add(m[2], m[1], m[3] || "");
+    if (!results.length) { const re2 = /<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+      while ((m = re2.exec(html)) && results.length < 6) add(m[2], m[1], ""); }
+  });
+
+  await trySource("ddg-lite", "https://lite.duckduckgo.com/lite/?q=" + q, function (html) {
+    let m; const re = /<a[^>]+class='result-link'[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]{0,500}?class='result-snippet'[^>]*>([\s\S]*?)<\/td>/g;
+    while ((m = re.exec(html)) && results.length < 6) add(m[2], m[1], m[3]);
+    if (!results.length) { const re2 = /<a[^>]+href="([^"]+)"[^>]*class='result-link'[^>]*>([\s\S]*?)<\/a>/g;
+      while ((m = re2.exec(html)) && results.length < 6) add(m[2], m[1], ""); }
+  });
+
+  await trySource("ddg-html", "https://html.duckduckgo.com/html/?q=" + q, function (html) {
+    let m; const re = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]{0,600}?class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
+    while ((m = re.exec(html)) && results.length < 6) add(m[2], m[1], m[3]);
+    if (!results.length) { const re2 = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+      while ((m = re2.exec(html)) && results.length < 6) add(m[2], m[1], ""); }
+  });
+
+  await trySource("bing-html", "https://www.bing.com/search?q=" + q + "&count=10", function (html) {
+    let m; const re = /<li class="b_algo"[\s\S]*?<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]{0,800}?(?:<p[^>]*>([\s\S]*?)<\/p>)?/g;
+    while ((m = re.exec(html)) && results.length < 6) add(m[2], m[1], m[3] || "");
+  });
+
+  await trySource("bing-rss", "https://www.bing.com/search?format=rss&q=" + q, function (html) {
+    let m; const re = /<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>[\s\S]*?<description>([\s\S]*?)<\/description>[\s\S]*?<\/item>/g;
+    while ((m = re.exec(html)) && results.length < 6) add(m[1], m[2].trim(), m[3]);
+  });
+
+  await trySource("brave", "https://search.brave.com/search?q=" + q, function (html) {
+    let m; const re = /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>[\s\S]{0,300}?class="[^"]*title[^"]*"[^>]*>([\s\S]*?)<\/div>/g;
+    while ((m = re.exec(html)) && results.length < 6) add(m[2], m[1], "");
+    if (!results.length) { const re2 = /href="(https?:\/\/[^"]+)"[^>]*>\s*<span[^>]*>([^<]{8,140})<\/span>/g;
+      while ((m = re2.exec(html)) && results.length < 6) add(m[2], m[1], ""); }
+  });
+
+  await trySource("ecosia", "https://www.ecosia.org/search?q=" + q, function (html) {
+    let m; const re = /<a[^>]+class="[^"]*result-title[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+    while ((m = re.exec(html)) && results.length < 6) add(m[2], m[1], "");
+  });
+
+  await trySource("yahoo", "https://search.yahoo.com/search?p=" + q, function (html) {
+    let m; const re = /<h3[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+    while ((m = re.exec(html)) && results.length < 6) {
+      let u = decodeEntities(m[1]); const ru = u.match(/\/RU=([^/]+)\//);
+      if (ru) { try { u = decodeURIComponent(ru[1]); } catch (e) {} }
+      add(m[2], u, "");
+    }
+  });
+
+  if (results.length < 3) {
+    await trySource("ddg-api", "https://api.duckduckgo.com/?q=" + q + "&format=json&no_html=1&skip_disambig=1", function (html) {
+      const data = JSON.parse(html);
+      if (data.AbstractURL) add(data.Heading || query, data.AbstractURL, data.AbstractText || "");
+      (data.RelatedTopics || []).forEach(function (t) {
+        if (t.FirstURL && t.Text) add(t.Text.split(" - ")[0], t.FirstURL, t.Text);
+        (t.Topics || []).forEach(function (x) { if (x.FirstURL && x.Text) add(x.Text.split(" - ")[0], x.FirstURL, x.Text); });
+      });
+    });
   }
 
-  const ddg = await fetchText("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), 9000);
-  if (ddg) {
-    const re = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]{0,600}?class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
-    let m;
-    while ((m = re.exec(ddg.html)) && results.length < 6) add(m[2], m[1], m[3]);
-    if (!results.length) {
-      const re2 = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-      while ((m = re2.exec(ddg.html)) && results.length < 6) add(m[2], m[1], "");
-    }
-  }
   if (results.length < 3) {
-    const bing = await fetchText("https://www.bing.com/search?format=rss&q=" + encodeURIComponent(query), 9000);
-    if (bing) {
-      const re = /<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>[\s\S]*?<description>([\s\S]*?)<\/description>[\s\S]*?<\/item>/g;
-      let m;
-      while ((m = re.exec(bing.html)) && results.length < 6) add(m[1], m[2].trim(), m[3]);
-    }
+    await trySource("wikipedia", "https://en.wikipedia.org/w/api.php?action=opensearch&limit=5&namespace=0&format=json&search=" + q, function (html) {
+      const data = JSON.parse(html);
+      (data[1] || []).forEach(function (title, i) { add(title, (data[3] || [])[i], (data[2] || [])[i] || ""); });
+    });
   }
-  return results;
+
+  /* Aakhiri rasta: Gemini google_search grounding (wahi secret key).
+     Free tier par na chale to chup chaap chhod do, usi par nirbhar nahi. */
+  if (results.length < 3 && apiKey) {
+    const before = results.length;
+    let status = 0;
+    try {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "Search the web for: " + query + ". List the best sources." }] }],
+          tools: [{ google_search: {} }],
+        }),
+      });
+      status = res.status;
+      const data = await res.json().catch(function () { return {}; });
+      const meta = data && data.candidates && data.candidates[0] && data.candidates[0].groundingMetadata;
+      ((meta && meta.groundingChunks) || []).forEach(function (c) {
+        if (c.web && c.web.uri) add(c.web.title || c.web.uri, c.web.uri, "");
+      });
+    } catch (e) {}
+    debug.push({ source: "gemini-grounding", status: status, found: results.length - before });
+  }
+
+  return { results: results.slice(0, 6), debug: debug };
 }
 
 async function gemini(apiKey, systemText, userText) {
@@ -171,18 +264,21 @@ const BASE_SYSTEM = "Tum Phone AI ho, Sami ka personal assistant. Roman Hinglish
 /* Browser Agent live steps ke liye teen tukde:
    browse_search -> kya mila, browse_read -> page padha, browse_answer -> jawab.
    Ek saath wala purana "browse" mode bhi chalta hai. */
-async function browseSearch(prompt) {
+async function browseSearch(prompt, apiKey) {
   const directUrls = (String(prompt).match(/https?:\/\/[^\s)]+/g) || []).filter(isPublicUrl).slice(0, 2);
   const query = browseQuery(prompt);
+  let searchDebug = [];
   let results = directUrls.map(function (u) { return { title: u, url: u, snippet: "" }; });
   if (results.length < 3) {
-    const found = await webSearch(query);
-    for (const r of found) {
+    const found = await webSearch(query, apiKey);
+    searchDebug = found.debug;
+    for (const r of found.results) {
       if (!results.some(function (x) { return x.url === r.url; })) results.push(r);
       if (results.length >= 5) break;
     }
   }
-  return { query: query, results: results };
+  return { query: query, results: results, searchDebug: searchDebug,
+    reason: results.length ? "" : "Web search ke saare raste khaali aaye (search site Cloudflare se rok rahi hain). App dusra rasta le: seedha site ka button do ya brain se jawab do." };
 }
 
 async function browseRead(results) {
@@ -237,7 +333,7 @@ async function browseFinalAnswer(apiKey, prompt, context, pages) {
 }
 
 async function browseAnswer(apiKey, prompt, context) {
-  const found = await browseSearch(prompt);
+  const found = await browseSearch(prompt, apiKey);
   const pages = await browseRead(found.results);
   const out = await browseFinalAnswer(apiKey, prompt, context, pages);
   if (out.error) return out;
@@ -271,8 +367,8 @@ export default {
 
     const context = String(body.context || "").slice(0, 3000);
     if (body.mode === "browse_search") {
-      const found = await browseSearch(prompt);
-      return json(origin, { query: found.query, results: found.results });
+      const found = await browseSearch(prompt, apiKey);
+      return json(origin, { query: found.query, results: found.results, searchDebug: found.searchDebug, reason: found.reason });
     }
     if (body.mode === "browse_read") {
       const pages = await browseRead(Array.isArray(body.results) ? body.results : []);
