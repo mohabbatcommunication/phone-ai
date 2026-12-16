@@ -483,6 +483,28 @@
   .steps li.failed .st{background:#ff453a;border-color:#ff453a;color:#fff}
   .agentcopy{margin:-4px 0 16px 39px}
   @media(max-width:520px){.agentcopy{margin-left:0}}
+
+  /* voice mode: lagataar sunne wala professional indicator */
+  .voicebar{max-width:640px;margin:0 auto 10px;background:#1c1c1e;border:1px solid #3a3a3c;
+    border-radius:26px;padding:14px 14px 14px 18px;display:flex;align-items:center;gap:14px}
+  .voicebar[hidden]{display:none}
+  .voicewave{flex:none;display:flex;align-items:center;gap:3.5px;height:30px}
+  .voicewave span{width:4px;border-radius:99px;background:#30d158;animation:voiceWave 1s ease-in-out infinite}
+  .voicewave span:nth-child(1){height:12px}
+  .voicewave span:nth-child(2){height:24px;animation-delay:.12s}
+  .voicewave span:nth-child(3){height:30px;animation-delay:.24s}
+  .voicewave span:nth-child(4){height:20px;animation-delay:.36s}
+  .voicewave span:nth-child(5){height:11px;animation-delay:.48s}
+  @keyframes voiceWave{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1)}}
+  @media (prefers-reduced-motion:reduce){.voicewave span{animation:none}}
+  .voicetext{flex:1;min-width:0}
+  .voicetext b{display:block;font-size:16.5px;line-height:1.25}
+  .voicetext span{display:block;color:#98989f;font-size:13px;line-height:1.45;margin-top:3px;overflow-wrap:break-word}
+  .voicestop{flex:none;border:0;background:#ff453a;color:#fff;font-weight:800;font-size:15px;
+    border-radius:999px;padding:0 20px;min-height:52px}
+  .voicestop:active{background:#d92d20}
+  .roundbtn.listening,.micbtn.listening{background:#123527;color:#30d158}
+  .action .finaltap{min-height:62px;font-size:17.5px}
 </style>
 </head>
 <body>
@@ -540,7 +562,7 @@
       <span hidden id="statusText">Taiyaar hoon bhai</span>
       <span hidden id="userAvatar">S</span>
     </div>
-    <button type="button" class="roundbtn" id="callBtn" aria-label="Voice mode kholo — bol ke command do">
+    <button type="button" class="roundbtn" id="callBtn" aria-label="Voice mode chalu karo — bol ke command do" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.13.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.25a2 2 0 0 1 2.1-.45c.9.34 1.84.57 2.8.7A2 2 0 0 1 22 16.9Z"/></svg>
     </button>
   </header>
@@ -581,13 +603,21 @@
   </div>
 
   <div class="composerwrap">
+    <div class="voicebar" id="voiceBar" hidden role="status" aria-live="polite">
+      <div class="voicewave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="voicetext">
+        <b id="voiceTitle">Sun raha hun…</b>
+        <span id="voiceTranscript">Bolo bhai — jaise “YouTube pe gana search karo” ya “Chrome pe mausam search karo”. App khula rahe tab tak sunta rahunga; bahar ke app mein final tap tumhara hoga.</span>
+      </div>
+      <button type="button" class="voicestop" id="voiceStopBtn">■ Band karo</button>
+    </div>
     <form class="composer" id="cmdForm">
       <div class="cmdrow">
         <button type="button" class="plusbtn" id="plusBtn" aria-label="Tools kholo">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </button>
         <input id="cmdInput" type="text" autocomplete="off" placeholder="Message Phone AI ko..." aria-label="Command likho">
-        <button type="button" class="micbtn" id="micBtn" aria-label="Bol ke command do">
+        <button type="button" class="micbtn" id="micBtn" aria-label="Voice mode chalu karo — bol ke command do" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg>
         </button>
         <button class="sendbtn" id="sendBtn" type="submit" aria-label="Bhejo" hidden>
@@ -1062,6 +1092,14 @@
         window.speechSynthesis.cancel();
         var u = new SpeechSynthesisUtterance(text);
         u.lang = "hi-IN"; u.rate = 1;
+        /* Voice Mode mein apni hi awaaz sun kar command na bana le —
+           bolte time sunna roko, bolne ke baad khud dobara suno. */
+        if(typeof voiceMode !== "undefined" && voiceMode){
+          u.onend = u.onerror = function(){
+            voicePausedForSpeech = false; scheduleVoiceRestart(250);
+          };
+          pauseVoiceForSpeech(text.length * 90 + 6000);
+        }
         window.speechSynthesis.speak(u);
       }catch(e){}
     }
@@ -1171,7 +1209,7 @@
       return "Nahi " + dost + ", main insaan nahi hoon — main ek AI hoon, tumhara Phone AI. Lekin baat dost ki tarah hi karunga, bolo kya kaam hai?";
     if(/ (kya|kya kya) (kar|kr) (sakte|sakta|sakti) ho /.test(t) || / mere liye kya (karoge|kar sakte|karo ge) /.test(t) ||
        / tum kya karte ho /.test(t) || / (kya )?help (kar|karo|chahiye) /.test(t) || / madad (karo|chahiye) /.test(t))
-      return "Bahut kuch kar sakta hoon " + dost + ": video edit karke 9:16 Shorts ready kar dunga, story likh dunga, WhatsApp message aur call ready karke dunga, aur Instagram, YouTube jaise apps khol dunga. Bas bol do kya karna hai — dusri app mein sirf last tap tumhara hoga.";
+      return "Bahut kuch kar sakta hoon " + dost + ": video edit karke 9:16 Shorts ready kar dunga, story likh dunga, WhatsApp message aur call ready karke dunga, Instagram, YouTube jaise apps khol dunga, aur mic dabaa kar Voice Mode mein bolte raho — YouTube pe gana ya Chrome pe search, jo bologe uska bada button ready kar dunga. Bas bol do kya karna hai — dusri app mein sirf last tap tumhara hoga.";
     if(/ (paisa|paise|charge|price|keemat|kimat) (lagega|lagta hai|lagta|kitna|hai kya) /.test(t) ||
        / kitne (paisa|paise) /.test(t) || / free (hai|ho) kya /.test(t) || / paisa (to )?nahi lagega /.test(t))
       return "Nahi " + dost + ", bilkul paisa nahi lagega — main tumhare liye full free hoon. Na card, na paid plan, kabhi paisa nahi mangunga. Bina fikar bolo, kya kaam karun?";
@@ -1275,6 +1313,143 @@
       note:"Final tap tumhara hoga."
     });
     report(app.name + " kholne ka button diya");
+  }
+
+  /* Search / gana / video wala order: kabhi sirf baat mein "laga diya"
+     mat bolo — hamesha tap karne wala bada button card do, taaki saaf
+     pata chale kahan tap karna hai. YouTube/Chrome ke andar iPhone
+     auto-tap nahi karne deta, isliye final tap user ka hoga. */
+  function cleanSearchQuery(text, platform){
+    var q = " " + text + " ";
+    if(platform === "youtube") q = q.replace(/\b(youtube|yt)\b(\s+(pe|par|mein|me))?/i, " ");
+    if(platform === "google") q = q.replace(/\b(google\s+chrome|chrome|google)\b(\s+(pe|par|mein|me))?/i, " ");
+    if(platform === "spotify") q = q.replace(/\bspotify\b(\s+(pe|par|mein|me))?/i, " ");
+    q = q.replace(/\b(search|dhundho|dhoondho|khojo|talash\s+karo)(\s+(karo|kar\s+do|karna))?\b/gi, " ");
+    q = q.replace(/\b(lagao|laga\s+do|play|chalao|chala\s+do|sunao|dikhao|dikha\s+do|bajao)(\s+(karo|kar\s+do))?\b/gi, " ");
+    q = q.replace(/\b(open|kholo|khol)(\s+(karo|kar\s+do))?\b/gi, " ");
+    q = q.replace(/\b(wala|wali|wale)\b/gi, " ");
+    q = q.replace(/[?!…،]+/g, " ").replace(/\s+/g, " ").trim();
+    q = q.replace(/^(bhai|please|plz|mujhe|mere\s+liye|zara|koi\s+bhi|koi\s+ek|koi)\s+/i, "");
+    q = q.replace(/^(bhai|please|plz|mujhe|mere\s+liye|zara|koi\s+bhi|koi\s+ek|koi)\s+/i, "");
+    q = q.replace(/\s+(please|plz|bhai|karo|kar\s+do)$/i, "").trim();
+    if(/^(koi\s+bhi|koi\s+ek|koi|ek)$/i.test(q)) q = "";
+    return q;
+  }
+  function parseSearchCommand(text, low){
+    /* In orders ka apna routing hai — search mat samjho. */
+    if(/\b(studio|whatsapp|whats\s*app|instagram|insta|facebook|telegram|gmail|maps?|rasta|location|navigation|sms)\b/.test(low)) return null;
+    if(/(video|reel|shorts?|clip)/.test(low) && /(edit|cut|trim|ready karo)/.test(low)) return null;
+    if(/\b(story|kahani|script|title|description|tags?|caption)\b/.test(low) &&
+       /\b(likho|likhwao|banao|bana\s+do|chahiye)\b/.test(low)) return null;
+    if(/\b(call|ring)\b/.test(low)) return null;
+
+    var hasYT = /\b(youtube|yt)\b/.test(low);
+    var hasChrome = /\b(chrome|google)\b/.test(low) && !/\bgoogle\s+(mail|maps)\b/.test(low);
+    var hasSpotify = /\bspotify\b/.test(low);
+    var searchVerb = /\b(search|dhundho|dhoondho|khojo|talash)\b/.test(low) ||
+                     /\bgoogle\s+(karo|kar\s+do)\b/.test(low);
+    var playVerb = /\b(lagao|laga\s+do|play|chalao|chala\s+do|sunao|bajao)\b/.test(low);
+    var showVerb = /\b(dikhao|dikha\s+do)\b/.test(low);
+    var isSong = /\b(gana|gaana|gaane|gane|songs?|music)\b/.test(low);
+    var isVideo = /\b(videos?|shorts?)\b/.test(low);
+    var media = isSong || isVideo;
+    var openOnly = /\b(open|kholo|khol|jao|le\s+chalo)\b/.test(low) &&
+                   !searchVerb && !playVerb && !showVerb && !media;
+    if(openOnly) return null;
+    /* Sawaal hai, order nahi — brain jawab dega. */
+    if(/\b(kaise|kyun|kyu|kab|kaun|kya\s+hai|kya\s+hota)\b/.test(low) &&
+       !searchVerb && !playVerb) return null;
+
+    var platform = "";
+    if(hasSpotify && (searchVerb || playVerb || media)) platform = "spotify";
+    else if(hasYT && hasChrome){
+      platform = low.search(/\b(youtube|yt)\b/) < low.search(/\b(chrome|google)\b/)
+        ? "youtube" : "google";
+      if(!searchVerb && !playVerb && !showVerb && !media &&
+         !/\b(youtube|yt|chrome|google)\s+(pe|par|mein|me)\b/.test(low)) return null;
+    }
+    else if(hasYT){
+      if(searchVerb || playVerb || showVerb || media ||
+         /\b(youtube|yt)\s+(pe|par|mein|me)\b/.test(low)) platform = "youtube";
+      else return null;
+    }
+    else if(hasChrome){
+      if(searchVerb || playVerb || showVerb ||
+         /\b(chrome|google)\s+(pe|par|mein|me)\b/.test(low)) platform = "google";
+      else return null;
+    }
+    else if(media && (playVerb || showVerb || searchVerb)) platform = "youtube";
+    else if(/\bplay\b/.test(low)) platform = "youtube";
+    else if(/\bkoi\s+bhi\b/.test(low) && playVerb){ platform = "youtube"; isSong = true; }
+    else if(searchVerb) platform = media ? "youtube" : "google";
+    else return null;
+
+    var query = cleanSearchQuery(text, platform);
+    var display = query;
+    var generic = !query || /^(gana|gaana|gaane|gane|songs?|music|video|videos|hindi\s+gana)$/i.test(query);
+    if(platform === "youtube" || platform === "spotify"){
+      if(generic && (isSong || playVerb || platform === "spotify")){
+        query = "hindi song"; display = "koi bhi gana";
+      } else if(generic && isVideo){
+        query = "trending video"; display = "koi bhi video";
+      } else if(!query){
+        return {platform:platform, needsQuery:true};
+      } else if(isSong && !/\b(gana|gaana|gaane|gane|songs?|music)\b/i.test(query)){
+        query = query + " song";
+      }
+    }
+    if(platform === "google" && !query) return {platform:platform, needsQuery:true};
+
+    var url = platform === "youtube"
+      ? "https://www.youtube.com/results?search_query=" + encodeURIComponent(query)
+      : platform === "spotify"
+        ? "https://open.spotify.com/search/" + encodeURIComponent(query)
+        : "https://www.google.com/search?q=" + encodeURIComponent(query);
+    return {
+      platform: platform, query: query, display: display, url: url,
+      isPlay: playVerb || showVerb || isSong, isSong: isSong
+    };
+  }
+  function searchCardConfig(cmd){
+    if(cmd.platform === "youtube"){
+      return {
+        kind: "YouTube · ready",
+        title: cmd.isPlay ? "▶ " + cmd.display : "YouTube search: " + cmd.display,
+        url: cmd.url,
+        button: cmd.isPlay ? "▶ YouTube pe play karo" : "YouTube pe search kholo",
+        note: "iPhone dusre app ke andar auto-tap nahi karne deta — ye button dabao, phir pehle result par tap karo.",
+        say: "Ho gaya bhai — “" + cmd.display + "” YouTube pe ready hai. Neeche bade button par tap karo, wahi se " +
+             (cmd.isPlay ? "chalega." : "search khulega.")
+      };
+    }
+    if(cmd.platform === "spotify"){
+      return {
+        kind: "Spotify · ready", title: "▶ " + cmd.display, url: cmd.url,
+        button: "▶ Spotify pe play karo",
+        note: "iPhone dusre app ke andar auto-tap nahi karne deta — ye button dabao, phir pehle result par tap karo.",
+        say: "Ho gaya bhai — “" + cmd.display + "” Spotify pe ready hai. Neeche bade button par tap karo."
+      };
+    }
+    return {
+      kind: "Chrome · Google search ready", title: "Search: " + cmd.display,
+      url: cmd.url, button: "Chrome pe search kholo",
+      note: "Google search khulega. Final tap tumhara hoga.",
+      say: "Ho gaya bhai — “" + cmd.display + "” Chrome pe search ready hai. Neeche bade button par tap karo."
+    };
+  }
+  function showSearchCommand(cmd){
+    if(cmd.needsQuery){
+      say("Kya search karun bhai? Bolo jaise — “YouTube pe gana search karo” ya “Chrome pe mausam search karo”, main turant button ready kar dunga.");
+      return;
+    }
+    var cfg = searchCardConfig(cmd);
+    say(cfg.say);
+    showAction({
+      type:"link", kind:cfg.kind, needsNumber:false, needsMessage:false,
+      title:cfg.title, url:cfg.url, button:cfg.button, note:cfg.note
+    });
+    report((cmd.platform === "google" ? "Chrome search" : cmd.platform) +
+           " ready kiya — " + cmd.display);
   }
 
   /* Dimaag pehle se laga hai: har sawaal ka jawab wahi se aata hai.
@@ -1405,14 +1580,19 @@
       (/\b(bhejo|bhej do|message|msg)\b/.test(low) || !!ctx.number || !!ctx.message || wantsWrite);
     var wantsCall = /(\b(call|ring)\b|phone\s+(karo|kar do|lagao|milao))/.test(low) && !wantsWhatsApp;
     var wantsSms = /\b(sms|text message)\b/.test(low);
+    var searchCmd = parseSearchCommand(text, low);
     var openApps = findOpenApps(low).filter(function(app){
       if(app.name === "WhatsApp" && whatsAppSend) return false;
+      /* Search/gana wala button hi kaafi hai, app kholne ka alag button nahi. */
+      if(searchCmd && !searchCmd.needsQuery){
+        if(searchCmd.platform === "youtube" && app.name === "YouTube") return false;
+        if(searchCmd.platform === "google" && (app.name === "Chrome" || app.name === "Google")) return false;
+      }
       /* Story/script main khud likh raha hoon, Chrome/ChatGPT jaane ki zaroorat nahi. */
       if((app.name === "Chrome" || app.name === "ChatGPT") &&
          (items.indexOf("Story") !== -1 || items.indexOf("Script") !== -1)) return false;
       return true;
     });
-    var wantsSearch = /(search|dhundho|dhoondho|khojo)/.test(low);
     var wantsMaps = /\b(maps?|rasta|location|navigation)\b/.test(low);
 
     var tasks = [];
@@ -1527,23 +1707,34 @@
         }
       });
     }
-    if((wantsSearch || wantsMaps) && tasks.length){
+    if(wantsMaps && tasks.length){
       tasks.push({
-        label: wantsMaps ? "Maps ka button ready kar raha hoon…" : "Search ka button ready kar raha hoon…",
+        label: "Maps ka button ready kar raha hoon…",
         external: true,
         fn: function(){
-          if(wantsMaps){
-            showAgentButton({kind:"Maps · ready", title:"Maps kholo",
-              url:"https://www.google.com/maps", button:"Maps kholo",
-              note:"Final tap tumhara hoga."});
-            return "Maps ready hai, tap karo";
+          showAgentButton({kind:"Maps · ready", title:"Maps kholo",
+            url:"https://www.google.com/maps", button:"Maps kholo",
+            note:"Final tap tumhara hoga."});
+          return "Maps ready hai, tap karo";
+        }
+      });
+    }
+    if(searchCmd && tasks.length){
+      tasks.push({
+        label: searchCmd.needsQuery ? "Search ke liye poochh raha hoon…"
+          : (searchCmd.platform === "google" ? "Chrome search" : "YouTube") +
+            " ka button ready kar raha hoon…",
+        external: !searchCmd.needsQuery,
+        fn: function(){
+          if(searchCmd.needsQuery){
+            say("Kya search karun bhai? Bolo jaise — “YouTube pe gana search karo” ya “Chrome pe mausam search karo”.");
+            return "Search ke liye bolna padega — kya search karun?";
           }
-          var query = text.replace(/(google pe|google par|search karo|search|dhundho|dhoondho|khojo)/gi, " ")
-                          .replace(/\s+/g, " ").trim() || text;
-          showAgentButton({kind:"Google search · ready", title:"Search: " + query,
-            url:"https://www.google.com/search?q=" + encodeURIComponent(query),
-            button:"Search kholo", note:"Final tap tumhara hoga."});
-          return "Search ready hai, tap karo";
+          var cfg = searchCardConfig(searchCmd);
+          showAgentButton({kind:cfg.kind, title:cfg.title, url:cfg.url,
+            button:cfg.button, note:cfg.note});
+          report("Agent mode: " + cfg.title + " ka button diya");
+          return cfg.button.replace(/^▶\s*/, "") + " — neeche bade button par tap karo";
         }
       });
     }
@@ -1639,6 +1830,35 @@
     var number = extractNumber(text) || (contact ? contact.number : "");
     var who = contact ? contact.name : (number ? number : "");
     var message = extractMessage(text);
+
+    /* Gana/video band karna YouTube app ke andar hoga — jhootha claim nahi. */
+    if(/\b(gana|gaana|song|music|video)\b/.test(low) &&
+       /\b(band\s+karo|band\s+kar\s+do|roko|rok\s+do|pause\s+karo)\b/.test(low)){
+      say("Bhai, gana YouTube app ke andar chal raha hoga — wahan jaakar pause par tap kar do. iPhone dusre app ke andar mujhe tap nahi karne deta. Naya gana chahiye to bolo, button ready kar dunga.");
+      showAction({
+        type:"link", kind:"YouTube · ready", needsNumber:false, needsMessage:false,
+        title:"YouTube kholo", url:"https://www.youtube.com/",
+        button:"YouTube kholo", note:"Final tap tumhara hoga."
+      });
+      return;
+    }
+
+    /* Gana/video/search wala order: turant bada tap-wala button do.
+       Sirf baat mein "laga diya" bolna kabhi nahi — Sami ko saaf dikhna
+       chahiye kahan tap karna hai. Dusra kaam bhi juda ho to Agent mode. */
+    var searchCmd = parseSearchCommand(text, low);
+    if(searchCmd){
+      var otherWork = writeItemsIn(low).length > 0 ||
+        /whatsapp|whats app|sms|maps?|rasta|location/.test(low) ||
+        /(\b(call|ring)\b|phone\s+(karo|lagao))/.test(low) ||
+        ((/(video|reel|shorts?|clip)/.test(low)) && /(edit|cut|trim)/.test(low)) ||
+        findOpenApps(low).some(function(app){
+          if(searchCmd.platform === "youtube" && app.name === "YouTube") return false;
+          if(searchCmd.platform === "google" && (app.name === "Chrome" || app.name === "Google")) return false;
+          return true;
+        });
+      if(!otherWork){ showSearchCommand(searchCmd); return; }
+    }
 
     /* Kaam wala order hai to Agent mode: checklist ke saath khud pura karo,
        brain par sirf likhne wala hissa jayega, app kholna nahi. */
@@ -1749,16 +1969,15 @@
       return;
     }
     if(wantsSearch){
-      var query = text.replace(/(google pe|google par|search karo|search|dhundho|dhoondho|khojo)/gi," ")
-                      .replace(/\s+/g," ").trim() || text;
+      var query = cleanSearchQuery(text, "google") || text;
       showAction({
-        type:"link", kind:"Google search · ready", needsNumber:false, needsMessage:false,
+        type:"link", kind:"Chrome · Google search ready", needsNumber:false, needsMessage:false,
         title:"Search: "+query,
         url:"https://www.google.com/search?q="+encodeURIComponent(query),
-        button:"Final tap — search kholo",
-        note:"Google par result khul jayega."
+        button:"Chrome pe search kholo",
+        note:"Google search khulega. Final tap tumhara hoga."
       });
-      say("Search ready hai bhai — “"+query+"”. Final tap dabao.");
+      say("Search ready hai bhai — “"+query+"”. Neeche bade button par tap karo.");
       report("Google search ready ki — "+query);
       return;
     }
@@ -1773,55 +1992,193 @@
   }
   $("cmdInput").addEventListener("input", updateComposerBtns);
   $("plusBtn").addEventListener("click", openDrawer);
-  $("callBtn").addEventListener("click", function(){ $("micBtn").click(); });
   $("cmdForm").addEventListener("submit", function(e){
     e.preventDefault();
     run($("cmdInput").value);
     updateComposerBtns();
   });
 
-  /* ---------- voice ---------- */
+  /* ---------- Voice Mode: ek baar permission, app khula hai tab tak sunta rahe ----------
+     Mic ya upar wala phone button dabane par lagataar sunna chalu hota hai.
+     Jo bolo wo khud command ban kar chal jata hai — type/send nahi karna padta.
+     Recognition band ho (chuppi, ek order pura, browser ka timeout) to khud
+     dobara shuru ho jata hai, aur Wake Lock se screen band nahi hoti.
+     Sach ye hai: app band ya background mein jaye to sunna ruk jayega —
+     iPhone kisi web app ko background mein sunne nahi deta. */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var listening = false, recog = null;
-  if(!SR){
-    $("micHint").textContent = "Is browser mein voice sunna available nahi hai — neeche command likh do, kaam wahi hoga. (Chrome / Safari mein mic chalega.)";
+  var voiceMode = false, recog = null, recogRunning = false;
+  var voiceRestartTimer = null, wakeLock = null;
+  var voiceFailCount = 0, voiceHasListened = false, voicePausedForSpeech = false;
+  var lastVoiceCommand = "", lastVoiceAt = 0;
+  var VOICE_HINT = "Bolo bhai — jaise “YouTube pe gana search karo” ya “Chrome pe mausam search karo”. App khula rahe tab tak sunta rahunga; bahar ke app mein final tap tumhara hoga.";
+
+  function setVoiceUI(){
+    $("voiceBar").hidden = !voiceMode;
+    $("callBtn").classList.toggle("listening", voiceMode);
+    $("micBtn").classList.toggle("listening", voiceMode);
+    $("callBtn").setAttribute("aria-pressed", voiceMode ? "true" : "false");
+    $("micBtn").setAttribute("aria-pressed", voiceMode ? "true" : "false");
+    $("callBtn").setAttribute("aria-label", voiceMode
+      ? "Voice mode band karo" : "Voice mode chalu karo — bol ke command do");
+    $("micBtn").setAttribute("aria-label", voiceMode
+      ? "Voice mode band karo" : "Voice mode chalu karo — bol ke command do");
+    if(voiceMode) $("voiceTitle").textContent = "Sun raha hun…";
   }
-  $("micBtn").addEventListener("click", function(){
-    if(!SR){ $("cmdInput").focus(); return; }
-    if(listening){ try{ recog.stop(); }catch(e){} return; }
-    recog = new SR();
-    recog.lang = "hi-IN";
-    recog.interimResults = true;
-    recog.maxAlternatives = 1;
-    listening = true;
-    $("micBtn").classList.add("listening");
-    $("micLabel").textContent = "Sun raha hoon… bolo bhai";
-    var finalText = "";
-    recog.onresult = function(ev){
+  function requestWakeLock(){
+    if(!("wakeLock" in navigator) || wakeLock) return;
+    try{
+      navigator.wakeLock.request("screen").then(function(lock){
+        wakeLock = lock;
+        lock.addEventListener("release", function(){ wakeLock = null; });
+      }).catch(function(){});
+    }catch(e){}
+  }
+  function releaseWakeLock(){
+    if(wakeLock){ try{ wakeLock.release(); }catch(e){} wakeLock = null; }
+  }
+  function scheduleVoiceRestart(delay){
+    if(!voiceMode || voicePausedForSpeech) return;
+    clearTimeout(voiceRestartTimer);
+    voiceRestartTimer = setTimeout(function(){ startRecognition(false); }, delay || 350);
+  }
+  function pauseVoiceForSpeech(waitMs){
+    voicePausedForSpeech = true;
+    clearTimeout(voiceRestartTimer);
+    if(recog && recogRunning){ try{ recog.stop(); }catch(e){} }
+    /* Bolna khatm hone ka signal na mile to bhi sunna wapas chalu karo. */
+    setTimeout(function(){
+      if(voicePausedForSpeech){ voicePausedForSpeech = false; scheduleVoiceRestart(200); }
+    }, waitMs || 20000);
+  }
+  function handleVoiceCommand(said){
+    var text = (said || "").trim();
+    if(!text) return;
+    var now = Date.now();
+    if(text.toLowerCase() === lastVoiceCommand && now - lastVoiceAt < 3000) return;
+    lastVoiceCommand = text.toLowerCase(); lastVoiceAt = now;
+    if(/^(voice\s*mode\s+)?(band\s+karo|band\s+kar\s+do|ruk\s+jao|stop|chup\s+karo)$/i.test(text) ||
+       /voice\s*mode\s+band/i.test(text) || /sunna\s+band\s+karo/i.test(text)){
+      stopVoiceMode(true);
+      return;
+    }
+    $("voiceTranscript").textContent =
+      "Suna: “" + text + "” — agla order bolo, sun raha hun.";
+    run(text);
+  }
+  function startRecognition(fromUser){
+    if(!voiceMode || recogRunning || voicePausedForSpeech || !SR) return;
+    if(document.hidden) return;
+    var r;
+    try{ r = new SR(); }catch(e){ return; }
+    recog = r;
+    r.lang = "hi-IN";
+    r.interimResults = true;
+    r.continuous = true;
+    r.maxAlternatives = 1;
+    r.onstart = function(){
+      recogRunning = true;
+      voiceHasListened = true;
+      $("voiceTitle").textContent = "Sun raha hun…";
+    };
+    r.onresult = function(ev){
+      voiceFailCount = 0;
       var interim = "";
-      for(var i=ev.resultIndex;i<ev.results.length;i++){
-        if(ev.results[i].isFinal) finalText += ev.results[i][0].transcript;
-        else interim += ev.results[i][0].transcript;
+      for(var i = ev.resultIndex; i < ev.results.length; i++){
+        var transcript = ev.results[i][0].transcript;
+        if(ev.results[i].isFinal) handleVoiceCommand(transcript);
+        else interim += transcript;
       }
-      $("cmdInput").value = (finalText + interim).trim();
-      updateComposerBtns();
-    };
-    recog.onerror = function(ev){
-      $("micLabel").textContent = "Mic dabao aur bolo";
-      if(ev.error === "not-allowed" || ev.error === "service-not-allowed"){
-        say("Bhai, mic ki permission nahi mili. Browser mein mic allow kar do, ya neeche command likh do — kaam dono se hoga.");
-      } else if(ev.error !== "aborted"){
-        say("Awaaz saaf nahi aayi bhai, ek baar phir bolo ya command likh do.");
+      if(interim.trim() && voiceMode){
+        $("voiceTranscript").textContent = "“" + interim.trim() + "…”";
       }
     };
-    recog.onend = function(){
-      listening = false;
-      $("micBtn").classList.remove("listening");
-      $("micLabel").textContent = "Mic dabao aur bolo";
-      var said = $("cmdInput").value.trim();
-      if(said) run(said);
+    r.onerror = function(ev){
+      var err = ev && ev.error;
+      if(err === "not-allowed" || err === "service-not-allowed"){
+        var wasListening = voiceHasListened && !fromUser;
+        stopVoiceMode(false);
+        say(wasListening
+          ? "Bhai, iPhone ne dobara sunna rok diya hai. Mic wala button ek baar phir dabao, main phir sunna shuru kar dunga."
+          : "Bhai, mic ki permission nahi mili. Jab permission mange to Allow dabao. iPhone par ye app Safari mein kholo — wahan mic chalta hai. Tab tak command likh kar bhi de sakte ho, kaam wahi hoga.");
+        return;
+      }
+      if(err === "audio-capture"){
+        stopVoiceMode(false);
+        say("Bhai, mic nahi mil raha. Dusri app mic use kar rahi ho to use band karke mic button phir dabao.");
+        return;
+      }
+      if(err === "no-speech" || err === "aborted") return; /* chuppi hai, onend par khud dobara sunega */
+      voiceFailCount++;
+      if(voiceMode) $("voiceTitle").textContent = "Dobara sunna shuru kar raha hun…";
+      if(voiceFailCount >= 6){
+        stopVoiceMode(false);
+        say("Bhai, awaaz baar-baar kat rahi hai — internet check karo, phir mic button dabao. iPhone par Safari mein kholne se voice sabse achha chalta hai.");
+      }
     };
-    try{ recog.start(); }catch(e){ listening=false; $("micBtn").classList.remove("listening"); }
+    r.onend = function(){
+      recogRunning = false;
+      if(recog === r) recog = null;
+      /* Jawab bol raha hoon — bolna khatm hote hi sunna khud wapas chalu hoga. */
+      if(voicePausedForSpeech) return;
+      /* Ek order pura ho ya chuppi se band ho — khud dobara suno. */
+      scheduleVoiceRestart(voiceFailCount ? Math.min(600 * voiceFailCount, 4000) : 350);
+    };
+    try{
+      recogRunning = true;
+      r.start();
+    }catch(e){
+      recogRunning = false;
+      scheduleVoiceRestart(800);
+    }
+  }
+  function startVoiceMode(){
+    if(voiceMode){ stopVoiceMode(true); return; }
+    if(!SR){
+      say("Bhai, is browser mein voice sunna nahi chal raha. iPhone hai to ye app Safari mein kholo aur mic ki permission Allow karo — phir bol ke command chalegi. Tab tak command likh do, kaam wahi hoga.");
+      $("cmdInput").focus();
+      return;
+    }
+    voiceMode = true;
+    voiceFailCount = 0;
+    voiceHasListened = false;
+    voicePausedForSpeech = false;
+    $("voiceTranscript").textContent = VOICE_HINT;
+    setVoiceUI();
+    requestWakeLock();
+    say("Voice Mode ON hai bhai — bas bolo, main sunta rahunga. Jaise “YouTube pe gana search karo” ya “Chrome pe mausam search karo”. Band karna ho to laal Band karo button dabao, ya bolo “band karo”.");
+    startRecognition(true);
+    report("Voice Mode ON kiya");
+  }
+  function stopVoiceMode(announce){
+    if(!voiceMode && !recog) return;
+    voiceMode = false;
+    voicePausedForSpeech = false;
+    clearTimeout(voiceRestartTimer);
+    if(recog){ try{ recog.stop(); }catch(e){} recog = null; }
+    recogRunning = false;
+    releaseWakeLock();
+    setVoiceUI();
+    if(announce){
+      say("Voice Mode band kar diya bhai. Phir bol ke kaam karwana ho to mic ya upar wala phone button dabao.");
+      report("Voice Mode band kiya");
+    }
+  }
+  $("micBtn").addEventListener("click", startVoiceMode);
+  $("callBtn").addEventListener("click", startVoiceMode);
+  $("voiceStopBtn").addEventListener("click", function(){ stopVoiceMode(true); });
+  document.addEventListener("visibilitychange", function(){
+    if(!voiceMode) return;
+    if(document.hidden){
+      /* Background mein iPhone sunne nahi deta — wapas aane par khud chalu hoga. */
+      clearTimeout(voiceRestartTimer);
+      if(recog){ try{ recog.stop(); }catch(e){} }
+    } else {
+      requestWakeLock();
+      scheduleVoiceRestart(400);
+    }
+  });
+  window.addEventListener("pageshow", function(){
+    if(voiceMode){ requestWakeLock(); scheduleVoiceRestart(400); }
   });
 
   /* ---------- speak toggle ---------- */
@@ -2108,7 +2465,7 @@
   var aiKey = "";
   var BRAIN_STORAGE_KEY = "phoneai_ai_brain_v1";
   var BRAIN_SERVER_URL = "https://phone-ai-server.mjoormjo.workers.dev";
-  var AI_SYSTEM = "Tum Sami bhai ke Phone AI ho, unke dost jaise. Hamesha Roman Hinglish mein, dost wale style mein, saaf aur kaam ka jawab do. Sami ke rules: sirf unke bolne par kaam, paisa/OTP/password/delete par rukna, aur sab kuch full free — kabhi paisa kharch karne ko mat bolo, koi paid plan ya card suggest mat karo. App kholne ki baat aaye to lamba limitation note kabhi mat likho; screen touch, settings ya app limitations wali baat bilkul mat karo — bas ek chhoti line bolo ki final tap tumhara hoga.";
+  var AI_SYSTEM = "Tum Sami bhai ke Phone AI ho, unke dost jaise. Hamesha Roman Hinglish mein, dost wale style mein, saaf aur kaam ka jawab do. Sami ke rules: sirf unke bolne par kaam, paisa/OTP/password/delete par rukna, aur sab kuch full free — kabhi paisa kharch karne ko mat bolo, koi paid plan ya card suggest mat karo. App kholne ki baat aaye to lamba limitation note kabhi mat likho; screen touch, settings ya app limitations wali baat bilkul mat karo — bas ek chhoti line bolo ki final tap tumhara hoga. Gana, video ya search ki baat aaye to kabhi mat bolo ki gana laga diya, play kar diya ya search kar diya — wo kaam app ka button karta hai, tum nahi. Aisi baat par bas bolo: bhai, aise bolo — YouTube pe gana search karo, ya Chrome pe search karo — main button ready kar dunga.";
 
   function brainProviderName(){ return aiProvider === "groq" ? "Groq" : "Gemini"; }
   function refreshKeyUI(){
@@ -2813,6 +3170,7 @@
   });
 
   $("logoutBtn").addEventListener("click", function(){
+    stopVoiceMode(false);
     var who = currentUser ? currentUser.name.split(" ")[0] : "bhai";
     saveSession(null);
     showLogin();
