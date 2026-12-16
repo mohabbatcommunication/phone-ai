@@ -462,6 +462,17 @@
     font-weight:700;font-size:14.5px;min-height:44px}
   .brainbtn:active{background:#d9d9de}
   @media(max-width:520px){.brainrow{margin-left:0}}
+
+  /* professional typing indicator */
+  .bubble.typing-bubble{display:flex;align-items:center;gap:10px;padding:14px 18px}
+  .typing-label{color:#98989f;font-size:15px;font-weight:500;letter-spacing:.01em}
+  .typing-dots{display:inline-flex;align-items:center;gap:5px}
+  .typing-dots span{width:7px;height:7px;border-radius:50%;background:#98989f;animation:typingBounce 1.2s ease-in-out infinite}
+  .typing-dots span:nth-child(2){animation-delay:.15s}
+  .typing-dots span:nth-child(3){animation-delay:.3s}
+  @keyframes typingBounce{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-4px);opacity:1}}
+  .panel-typing{display:inline-flex;align-items:center;gap:10px;color:#98989f;font-size:15.5px;font-weight:500}
+  @media (prefers-reduced-motion:reduce){.typing-dots span{animation:none;opacity:.6}}
 </style>
 </head>
 <body>
@@ -993,6 +1004,46 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3800);
   }
+  function typingDots(){
+    var dots = document.createElement("span");
+    dots.className = "typing-dots"; dots.setAttribute("aria-hidden","true");
+    for(var i=0;i<3;i++) dots.appendChild(document.createElement("span"));
+    return dots;
+  }
+  function showTyping(label){
+    var row = document.createElement("div");
+    row.className = "msgrow ai typing";
+    row.setAttribute("role","status");
+    row.setAttribute("aria-label", label);
+    var av = document.createElement("span");
+    av.className = "aiavatar"; av.textContent = "P"; av.setAttribute("aria-hidden","true");
+    row.appendChild(av);
+    var bubble = document.createElement("div");
+    bubble.className = "bubble ai typing-bubble";
+    var text = document.createElement("span");
+    text.className = "typing-label"; text.textContent = label;
+    bubble.appendChild(text);
+    bubble.appendChild(typingDots());
+    row.appendChild(bubble);
+    $("chatMessages").appendChild(row);
+    scrollChat();
+    return row;
+  }
+  function hideTyping(row){
+    if(row && row.parentNode) row.parentNode.removeChild(row);
+  }
+  function setPanelTyping(el, label){
+    el.innerHTML = "";
+    var wrap = document.createElement("span");
+    wrap.className = "panel-typing";
+    wrap.setAttribute("role","status");
+    wrap.setAttribute("aria-label", label);
+    var text = document.createElement("span");
+    text.textContent = label;
+    wrap.appendChild(text);
+    wrap.appendChild(typingDots());
+    el.appendChild(wrap);
+  }
   function say(text){
     addBubble(text, "ai");
     if(!$("workspace").hidden || $("drawer").classList.contains("open")) showToast(text);
@@ -1139,11 +1190,13 @@
      Aam baat-cheet par server fail ho jaye to dost wala chhota jawab de do. */
   function askBrain(text, fallbackText){
     hideAction(); hideBlocked();
-    say("Free AI dimaag se jawab la raha hoon bhai, thoda ruko…");
+    var typing = showTyping("Thinking");
     askAI(text).then(function(answer){
+      hideTyping(typing);
       say(answer);
       report("AI chat jawab diya — " + text);
     }).catch(function(err){
+      hideTyping(typing);
       say(fallbackText || aiErrorMessage(err));
       report("AI chat nahi chala: " + aiErrorMessage(err));
     });
@@ -1582,11 +1635,11 @@
   function writeStory(){
     var topic = $("storyTopic").value.trim() || "ek ladka jo haar nahi maanta";
     var out = $("storyOut");
-    out.textContent = "Free AI dimaag se story likh raha hoon bhai, thoda ruko…";
+    setPanelTyping(out, "Story taiyar kar raha hun");
     out.classList.add("show");
     askAI(storyPrompt()).then(function(text){
-      showStory(text, topic, "<b>Story ready hai bhai</b> — AI dimaag se likhi hai, koi paisa nahi laga. Copy karo ya download karo.");
-      say("Ho gaya bhai, AI dimaag se story likh di hai. Neeche padho.");
+      showStory(text, topic, "<b>Story ready hai</b> — copy karo ya download karo.");
+      say("Ho gaya bhai, story likh di hai. Neeche padho.");
     }).catch(function(err){
       showStory(buildStory(topic, $("storyGenre").value, $("storyLang").value), topic,
         "<b>"+aiErrorMessage(err)+"</b> Tab tak maine apne simple style mein story likh di hai — ye bhi bilkul free hai.");
@@ -1772,20 +1825,24 @@
       : "Free dimaag lag gaya bhai ("+brainProviderName()+"), lekin is phone ne key save nahi karne di — app band karne par dobara paste karni pad sakti hai. Ek chhota test karke dikhata hoon…");
     brainTestRunning = true;
     $("saveKeyBtn").disabled = true;
+    var testTyping = showTyping("Thinking");
     askAI("Sami bhai ko sirf ek chhoti si line mein Roman Hinglish mein batao ki tumhara free AI dimaag lag gaya hai aur ab tum har sawaal ka jawab doge. Paisa ya key ka zikr mat karo.")
       .then(function(answer){
+        hideTyping(testTyping);
         var testLine = answer.replace(/\s+/g, " ").trim();
         if(testLine.length > 300) testLine = testLine.slice(0, 300) + "…";
         say("Test jawab aa gaya bhai: " + testLine + " Ab kuch bhi poochho, main jawab dunga — sab bilkul free.");
         report("Free AI dimaag ka test jawab mil gaya");
       })
       .catch(function(err){
+        hideTyping(testTyping);
         say(aiErrorMessage(err) + (savedOnPhone
           ? " Key isi phone mein save hai; theek karna ho to menu mein Free AI Dimaag kholo — wahan nayi key laga sakte ho ya Key hatao se hata sakte ho."
           : " Theek karna ho to menu mein Free AI Dimaag kholo — wahan nayi key laga sakte ho ya Key hatao se hata sakte ho."));
         report("Free AI dimaag ka test nahi chala");
       })
       .then(function(){
+        hideTyping(testTyping);
         brainTestRunning = false;
         $("saveKeyBtn").disabled = false;
       });
@@ -1804,7 +1861,7 @@
     if(!q) return;
     var out = $("chatOut");
     out.classList.add("show");
-    out.textContent = "Free AI dimaag soch raha hai bhai…";
+    setPanelTyping(out, "Thinking");
     askAI(q).then(function(answer){
       out.textContent = answer;
       say(answer.length > 220 ? "Jawab aa gaya bhai, neeche AI Dimaag mein padho." : answer);
