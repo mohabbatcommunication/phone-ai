@@ -473,6 +473,16 @@
   @keyframes typingBounce{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-4px);opacity:1}}
   .panel-typing{display:inline-flex;align-items:center;gap:10px;color:#98989f;font-size:15.5px;font-weight:500}
   @media (prefers-reduced-motion:reduce){.typing-dots span{animation:none;opacity:.6}}
+
+  /* agent mode checklist */
+  .steps.agent{display:block;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:22px}
+  .steps.agent h3{color:#fff;font-size:15px;margin:0 0 12px}
+  .steps li.done .st{background:#30d158;border-color:#30d158;color:#fff}
+  .steps li.doing .st{border-color:#fff;color:#fff}
+  .steps li.failed{color:#ff6961}
+  .steps li.failed .st{background:#ff453a;border-color:#ff453a;color:#fff}
+  .agentcopy{margin:-4px 0 16px 39px}
+  @media(max-width:520px){.agentcopy{margin-left:0}}
 </style>
 </head>
 <body>
@@ -564,7 +574,7 @@
       </div>
 
       <div class="steps" id="stepsBox" aria-live="polite">
-        <h3>Main khud kar raha hoon…</h3>
+        <h3>Agent mode · kaam chal raha hai</h3>
         <ol id="stepsList"></ol>
       </div>
     </div>
@@ -1186,6 +1196,87 @@
     return "";
   }
 
+  /* Brain kabhi lamba limitation note likh de to use dikhane se pehle hata do. */
+  function cleanBrainAnswer(answer){
+    var text = String(answer || "")
+      .replace(/\*?\(\s*note\s*:[^)]*\)\*?/gi, "")
+      .replace(/^[^\n]*(app limitations?|screen touch|direct screen|settings aur app)[^\n]*$/gim, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    return text || "Ho gaya bhai, bolo aage kya karun?";
+  }
+
+  /* App kholne ka order: brain par bhejne se pehle yahin pakdo aur
+     seedha kholne wala bada button card do. Final tap user ka hoga,
+     bas itni si ek chhoti line — lamba limitation note kabhi nahi. */
+  var OPEN_APPS = [
+    {name:"YouTube Studio", url:"https://studio.youtube.com",
+     re:/\b(yt\s*studio|youtube\s*studio|studio)\b/},
+    {name:"YouTube", url:"https://www.youtube.com/",
+     re:/\b(youtube|yt)\b/},
+    {name:"WhatsApp", url:"https://wa.me/",
+     re:/\b(whatsapp|whats\s*app)\b/},
+    {name:"Instagram", url:"https://www.instagram.com/",
+     re:/\b(instagram|insta)\b/},
+    {name:"Facebook", url:"https://www.facebook.com/",
+     re:/\b(facebook|fb)\b/},
+    {name:"Chrome", url:"https://www.google.com/",
+     re:/\b(google\s+chrome|chrome)\b/},
+    {name:"Gmail", url:"https://mail.google.com/",
+     re:/\b(gmail|google\s+mail)\b/},
+    {name:"ChatGPT", url:"https://chatgpt.com/",
+     re:/\b(chat\s*gpt)\b/},
+    {name:"Google", url:"https://www.google.com/",
+     re:/\bgoogle\b/}
+  ];
+  function findOpenApps(low){
+    var wantsOpen = /\b(open|kholo|khol|chalao|chala|launch|start|dikhao|show|jao)\b/.test(low) ||
+                    /\b(le\s+(chalo|jao)|dekhna\s+hai)\b/.test(low);
+    var found = [];
+    for(var i=0;i<OPEN_APPS.length;i++){
+      var app = OPEN_APPS[i];
+      if(!app.re.test(low)) continue;
+      if(!wantsOpen){
+        /* Bina kholne wale shabd ke sirf app ka naam bola ho tabhi kholo,
+           warna sawaal brain ke paas jayega (jaise "YouTube kya hai?"). */
+        var bare = low.replace(app.re, " ")
+                      .replace(/\b(bhai|please|plz|app|ko|pe|par)\b/g, " ")
+                      .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+        if(bare) return [];
+      }
+      found.push(app);
+    }
+    /* "YouTube Studio" mein YouTube alag se mat gino, "Google Chrome/Gmail"
+       mein Google alag se mat gino. */
+    var names = found.map(function(a){ return a.name; });
+    return found.filter(function(a){
+      if(a.name === "YouTube" && names.indexOf("YouTube Studio") !== -1 &&
+         !/\b(yt|youtube)\b(?!\s+studio)/.test(low.replace(/\byt\s*studio/g, " "))) return false;
+      if(a.name === "Google" && (names.indexOf("Chrome") !== -1 || names.indexOf("Gmail") !== -1)) return false;
+      return true;
+    });
+  }
+  function openAppCommand(text, low){
+    /* Ye order sirf kholne ke nahi hain — inka apna routing chalega. */
+    if(/(story|kahani|katha)/.test(low)) return null;
+    if(/(video|reel|shorts?|clip)/.test(low) && /(edit|banao|bana do|cut|trim|ready karo)/.test(low)) return null;
+    if(/(search|dhundho|dhoondho|khojo)/.test(low)) return null;
+    if(/\b(whatsapp|whats\s*app)\b/.test(low) &&
+       (/((message|msg|sms)\s+(karo|bhejo|kar do|bhej do))/.test(low) || extractNumber(text))) return null;
+    var apps = findOpenApps(low);
+    return apps.length ? apps[0] : null;
+  }
+  function showOpenApp(app){
+    say(app.name + " ready hai, tap karo");
+    showAction({
+      type:"link", kind:app.name + " · ready", needsNumber:false, needsMessage:false,
+      title:app.name + " kholo", url:app.url,
+      button:app.name + " kholo",
+      note:"Final tap tumhara hoga."
+    });
+    report(app.name + " kholne ka button diya");
+  }
+
   /* Dimaag pehle se laga hai: har sawaal ka jawab wahi se aata hai.
      Aam baat-cheet par server fail ho jaye to dost wala chhota jawab de do. */
   function askBrain(text, fallbackText){
@@ -1193,12 +1284,338 @@
     var typing = showTyping("Thinking");
     askAI(text).then(function(answer){
       hideTyping(typing);
-      say(answer);
+      say(cleanBrainAnswer(answer));
       report("AI chat jawab diya — " + text);
     }).catch(function(err){
       hideTyping(typing);
       say(fallbackText || aiErrorMessage(err));
       report("AI chat nahi chala: " + aiErrorMessage(err));
+    });
+  }
+
+  /* ================= Agent mode =================
+     Kaam wala order mile to checklist dikha kar ek-ek step khud pura karo:
+     likhne wala kaam (story/script/title/description/tags/caption) server
+     brain se karke result chat mein do, aur bahar ke app wala kaam
+     (WhatsApp bhejna, Studio/YouTube kholna, call) sahi jagah par ready
+     button de kar chhodo. Bahar ke app ke andar tap nahi ho sakta — ye
+     sach sirf ek chhoti line mein, lamba limitation note kabhi nahi. */
+  function agentWait(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+
+  function addAgentResult(text){
+    addBubble(text, "ai");
+    var row = document.createElement("div");
+    row.className = "agentcopy";
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "brainbtn"; btn.textContent = "Copy karo";
+    btn.addEventListener("click", function(){
+      function done(){ btn.textContent = "Copy ho gaya ✓"; }
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(done, function(){ fallback(); });
+      } else fallback();
+      function fallback(){
+        var ta = document.createElement("textarea");
+        ta.value = text; document.body.appendChild(ta);
+        ta.select(); try{ document.execCommand("copy"); }catch(e){}
+        document.body.removeChild(ta); done();
+      }
+    });
+    row.appendChild(btn);
+    $("chatMessages").appendChild(row);
+    scrollChat();
+  }
+
+  function showAgentButton(cfg){
+    var card = document.createElement("div");
+    card.className = "action show";
+    var kind = document.createElement("div");
+    kind.className = "kind"; kind.textContent = cfg.kind;
+    var title = document.createElement("h3");
+    title.textContent = cfg.title;
+    var link = document.createElement("a");
+    link.className = "finaltap"; link.href = cfg.url;
+    link.textContent = cfg.button;
+    if(cfg.url.indexOf("http") === 0){ link.target = "_blank"; link.rel = "noopener"; }
+    link.addEventListener("click", function(){ report(cfg.title + " — final tap tumne kiya"); });
+    var note = document.createElement("p");
+    note.className = "finalnote"; note.textContent = cfg.note || "Final tap tumhara hoga.";
+    card.appendChild(kind); card.appendChild(title);
+    card.appendChild(link); card.appendChild(note);
+    $("chatMessages").appendChild(card);
+    scrollChat();
+  }
+
+  function writeItemsIn(low){
+    var items = [];
+    if(/\b(story|kahani|katha)\b/.test(low)) items.push("Story");
+    if(/\bscript\b/.test(low)) items.push("Script");
+    if(/\b(title|titel|headline)\b/.test(low)) items.push("Title");
+    if(/\b(description|desc)\b/.test(low)) items.push("Description");
+    if(/\b(tags?|hashtags?)\b/.test(low)) items.push("Tags");
+    if(/\bcaption\b/.test(low)) items.push("Caption");
+    return items;
+  }
+  function writeTopic(text){
+    var topic = text
+      .replace(/\b(story|kahani|katha|script|title|titel|headline|description|desc|tags?|hashtags?|caption)\b/gi, " ")
+      .replace(/\b(likho|likhwao|likhvao|banao|bana do|bana|likh|chahiye|de do|karo|kar do|aur|phir|whatsapp|whats app|par|pe|bhejo|bhej do|open|kholo|khol|yt|youtube|studio|shorts?|video|reel|ke liye|mere|mera|mujhe|ek|koi|bhai)\b/gi, " ")
+      .replace(/[^a-zA-Z0-9\u0900-\u097F ]/g, " ").replace(/\s+/g, " ").trim();
+    return topic.length >= 4 ? topic : "";
+  }
+  function writePrompt(text, items){
+    var rules = {
+      "Story":"STORY: title ke saath lagbhag 400 words ki story, end mein ek strong seekh",
+      "Script":"SCRIPT: pehli line mein hook, phir scene-wise chhoti script jo bolne mein aasan ho",
+      "Title":"TITLE: 3 viral title options, number laga kar (1. 2. 3.)",
+      "Description":"DESCRIPTION: 2-3 lines ki description, end mein 3-5 hashtags",
+      "Tags":"TAGS: 15-20 tags, comma se alag karke ek hi line mein",
+      "Caption":"CAPTION: ek chhota sa caption, 2-4 hashtags ke saath"
+    };
+    return "User ka order: \"" + text + "\"\n" +
+      "Tumhe khud ye bana kar dena hai: " + items.join(", ") + ".\n" +
+      "Sirf result do, koi extra baat ya limitation note mat likho. " +
+      "Har hisse ko uske bade heading se shuru karo, bilkul is order mein:\n" +
+      items.map(function(it){ return rules[it]; }).join("\n") + "\n" +
+      "Language Roman Hinglish rakho (title aur tags mein English mix chalega). " +
+      "Topic order se pakdo; topic saaf na ho to Shorts video ke liye general viral style mein banao.";
+  }
+  function fallbackWrite(text, items){
+    var topic = writeTopic(text) || "mere Shorts video";
+    var parts = items.map(function(it){
+      if(it === "Story"){
+        var parsed = parseStoryCommand(text);
+        return "STORY:\n" + buildStory(parsed.topic || topic, parsed.genre, $("storyLang").value);
+      }
+      if(it === "Script") return "SCRIPT:\nHook: Ruko! " + topic + " mein jo hua, wo tumne socha nahi hoga.\nScene 1: Problem dikhao, seedha point par aao.\nScene 2: Twist lao — sabse mazedaar hissa yahi hai.\nScene 3: Result dikhao aur bolo — aisi aur video ke liye follow karo!";
+      if(it === "Title") return "TITLE:\n1. " + topic + " — Aakhir Mein Jo Hua! 😱\n2. Kisi Ne Nahi Socha Tha Ye Hoga | " + topic + "\n3. " + topic + " Ka Sabse Viral Moment 🔥";
+      if(it === "Description") return "DESCRIPTION:\n" + topic + " ki ye video end tak dekho, asli twist aakhir mein hai! Pasand aaye to like aur subscribe zaroor karo.\n#shorts #viral #trending";
+      if(it === "Tags") return "TAGS:\nshorts, viral shorts, trending, " + topic.toLowerCase().replace(/\s+/g, ", ") + ", youtube shorts, viral video, funny shorts, new shorts, shorts feed, must watch";
+      return "CAPTION:\n" + topic + " 🔥 End tak dekho! #shorts #viral #trending";
+    });
+    return parts.join("\n\n");
+  }
+
+  function buildAgentPlan(text, low, ctx){
+    var items = writeItemsIn(low);
+    var writeVerb = /\b(likho|likhwao|likhvao|likh|banao|bana do|bana|chahiye|de do|sunao)\b/.test(low);
+    var wantsWrite = items.length > 0 && (writeVerb || items.length >= 2);
+    var wantsVideoEdit = /(video|reel|shorts?|clip)/.test(low) && /(edit|cut|trim|ready karo)/.test(low);
+    var wantsWhatsApp = /whatsapp|whats app|wa\.me/.test(low);
+    var whatsAppSend = wantsWhatsApp &&
+      (/\b(bhejo|bhej do|message|msg)\b/.test(low) || !!ctx.number || !!ctx.message || wantsWrite);
+    var wantsCall = /(\b(call|ring)\b|phone\s+(karo|kar do|lagao|milao))/.test(low) && !wantsWhatsApp;
+    var wantsSms = /\b(sms|text message)\b/.test(low);
+    var openApps = findOpenApps(low).filter(function(app){
+      if(app.name === "WhatsApp" && whatsAppSend) return false;
+      /* Story/script main khud likh raha hoon, Chrome/ChatGPT jaane ki zaroorat nahi. */
+      if((app.name === "Chrome" || app.name === "ChatGPT") &&
+         (items.indexOf("Story") !== -1 || items.indexOf("Script") !== -1)) return false;
+      return true;
+    });
+    var wantsSearch = /(search|dhundho|dhoondho|khojo)/.test(low);
+    var wantsMaps = /\b(maps?|rasta|location|navigation)\b/.test(low);
+
+    var tasks = [];
+    if(wantsWrite){
+      tasks.push({
+        label: items.join(", ").replace(/, ([^,]*)$/, " aur $1") + " likh raha hoon…",
+        fn: function(agent){
+          if(items.indexOf("Story") !== -1){
+            var parsed = parseStoryCommand(text);
+            if(parsed.topic) $("storyTopic").value = parsed.topic;
+            $("storyGenre").value = parsed.genre;
+          }
+          return askAI(writePrompt(text, items)).then(function(answer){
+            return cleanBrainAnswer(answer);
+          }).catch(function(){
+            return fallbackWrite(text, items);
+          }).then(function(result){
+            agent.result = result;
+            addAgentResult(result);
+            if(items.indexOf("Story") !== -1){
+              showStory(result, $("storyTopic").value.trim() || "story",
+                "<b>Story ready hai</b> — copy karo ya download karo.");
+            }
+            report("Agent mode: " + items.join(", ") + " bana kar diya");
+            return items.join(", ").replace(/, ([^,]*)$/, " aur $1") + " taiyar hai";
+          });
+        }
+      });
+    }
+    if(wantsVideoEdit){
+      tasks.push({
+        label: "Video Edit Studio khol raha hoon…",
+        fn: function(){
+          var hasVideo = !!$("videoPreview").src;
+          openPanel("videoStudio");
+          if(hasVideo){
+            autoEdit();
+            report("Agent mode: video auto edit lagaya");
+            return "Video edit laga diya — export wala button wahi milega";
+          }
+          $("filePick").classList.add("hot");
+          if(autoMode){ try{ $("videoFile").click(); }catch(e){} }
+          report("Agent mode: video choose karne ki screen kholi");
+          return "Video choose karo — uske baad edit main khud kar dunga";
+        }
+      });
+    }
+    openApps.forEach(function(app){
+      tasks.push({
+        label: app.name + " ka button ready kar raha hoon…",
+        external: true,
+        fn: function(){
+          showAgentButton({
+            kind: app.name + " · ready", title: app.name + " kholo",
+            url: app.url, button: app.name + " kholo",
+            note: "Final tap tumhara hoga."
+          });
+          report("Agent mode: " + app.name + " ka button diya");
+          return app.name + " ready hai, tap karo";
+        }
+      });
+    });
+    if(whatsAppSend){
+      tasks.push({
+        label: "WhatsApp par bhejne ke liye ready kar raha hoon…",
+        external: true,
+        fn: function(agent){
+          var msg = agent.result || ctx.message || "";
+          showAction({
+            type:"whatsapp", kind:"WhatsApp · ready", needsNumber:true, needsMessage:true,
+            title: ctx.who ? ctx.who + " ko WhatsApp message" : "WhatsApp message",
+            number: ctx.number, message: msg,
+            button:"Final tap — WhatsApp kholo",
+            note: ctx.number ? "Message likha hua milega. Final tap tumhara hoga."
+                             : "Number daal kar final tap karo — message likha hua milega."
+          });
+          report("Agent mode: WhatsApp ready kiya" + (ctx.who ? " — " + ctx.who : ""));
+          return "WhatsApp ready hai — Send ka final tap tumhara hoga";
+        }
+      });
+    }
+    if(wantsCall){
+      tasks.push({
+        label: "Call ready kar raha hoon…",
+        external: true,
+        fn: function(){
+          showAction({
+            type:"call", kind:"Call · ready", needsNumber:true, needsMessage:false,
+            title: ctx.who ? ctx.who + " ko call" : "Call karo",
+            number: ctx.number, button:"Final tap — call lagao",
+            note: ctx.number ? "Final tap tumhara hoga." : "Number daal kar final tap karo."
+          });
+          report("Agent mode: call ready ki" + (ctx.who ? " — " + ctx.who : ""));
+          return "Call ready hai — final tap tumhara hoga";
+        }
+      });
+    }
+    if(wantsSms){
+      tasks.push({
+        label: "SMS ready kar raha hoon…",
+        external: true,
+        fn: function(agent){
+          showAction({
+            type:"sms", kind:"SMS · ready", needsNumber:true, needsMessage:true,
+            title: ctx.who ? ctx.who + " ko SMS" : "SMS bhejo",
+            number: ctx.number, message: agent.result || ctx.message || "",
+            button:"Final tap — SMS kholo",
+            note:"Final tap tumhara hoga."
+          });
+          report("Agent mode: SMS ready kiya");
+          return "SMS ready hai — Send ka final tap tumhara hoga";
+        }
+      });
+    }
+    if((wantsSearch || wantsMaps) && tasks.length){
+      tasks.push({
+        label: wantsMaps ? "Maps ka button ready kar raha hoon…" : "Search ka button ready kar raha hoon…",
+        external: true,
+        fn: function(){
+          if(wantsMaps){
+            showAgentButton({kind:"Maps · ready", title:"Maps kholo",
+              url:"https://www.google.com/maps", button:"Maps kholo",
+              note:"Final tap tumhara hoga."});
+            return "Maps ready hai, tap karo";
+          }
+          var query = text.replace(/(google pe|google par|search karo|search|dhundho|dhoondho|khojo)/gi, " ")
+                          .replace(/\s+/g, " ").trim() || text;
+          showAgentButton({kind:"Google search · ready", title:"Search: " + query,
+            url:"https://www.google.com/search?q=" + encodeURIComponent(query),
+            button:"Search kholo", note:"Final tap tumhara hoga."});
+          return "Search ready hai, tap karo";
+        }
+      });
+    }
+    if(!tasks.length) return null;
+    return {tasks: tasks};
+  }
+
+  function runAgent(plan){
+    hideBlocked();
+    say("Theek hai bhai, Agent mode mein khud kar raha hoon. Steps dekho:");
+    var steps = [{label:"Order samajh gaya", fn:function(){ return "Order samajh gaya"; }}]
+      .concat(plan.tasks);
+    var box = document.createElement("div");
+    box.className = "steps agent show";
+    box.setAttribute("aria-live", "polite");
+    var head = document.createElement("h3");
+    box.appendChild(head);
+    var list = document.createElement("ol");
+    box.appendChild(list);
+    var items = steps.map(function(s){
+      var li = document.createElement("li");
+      var mark = document.createElement("span");
+      mark.className = "st"; mark.textContent = "·";
+      var label = document.createElement("span");
+      label.textContent = s.label;
+      li.appendChild(mark); li.appendChild(label);
+      list.appendChild(li);
+      return {li:li, mark:mark, label:label};
+    });
+    $("chatMessages").appendChild(box);
+    scrollChat();
+    var agent = {result:""};
+    var doneCount = 0, hasExternal = false, hasFailed = false;
+    function progress(){
+      head.textContent = "Agent mode · " + doneCount + "/" + steps.length + " steps ho gaye";
+    }
+    progress();
+    var chain = Promise.resolve();
+    steps.forEach(function(step, i){
+      chain = chain.then(function(){
+        items[i].li.classList.add("doing");
+        items[i].mark.textContent = String(i + 1);
+        scrollChat();
+        return agentWait(i === 0 ? 300 : 200).then(function(){
+          return step.fn(agent);
+        }).then(function(doneLabel){
+          items[i].li.classList.remove("doing");
+          items[i].li.classList.add("done");
+          items[i].mark.textContent = "✓";
+          if(typeof doneLabel === "string" && doneLabel) items[i].label.textContent = doneLabel;
+          if(step.external) hasExternal = true;
+        }).catch(function(){
+          items[i].li.classList.remove("doing");
+          items[i].li.classList.add("failed");
+          items[i].mark.textContent = "✕";
+          hasFailed = true;
+        }).then(function(){
+          doneCount++;
+          progress();
+          scrollChat();
+        });
+      });
+    });
+    chain.then(function(){
+      head.textContent = hasFailed ? "Agent mode · kuch step ruk gaya" : "Agent mode · kaam ho gaya ✓";
+      say(hasFailed
+        ? "Bhai, ek step ruk gaya hai — upar checklist mein laal wala dekho, baaki kaam ho gaya hai."
+        : hasExternal
+          ? "Ho gaya bhai. Bahar ke app mein final tap tumhara hoga."
+          : "Ho gaya bhai, result upar de diya hai.");
+      report("Agent mode kaam pura kiya (" + steps.length + " steps)");
+      scrollChat();
     });
   }
 
@@ -1218,13 +1635,18 @@
       }
     }
 
-    var small = smallTalkReply(low);
-    if(small){ askBrain(text, small); return; }
-
     var contact = findContact(text);
     var number = extractNumber(text) || (contact ? contact.number : "");
     var who = contact ? contact.name : (number ? number : "");
     var message = extractMessage(text);
+
+    /* Kaam wala order hai to Agent mode: checklist ke saath khud pura karo,
+       brain par sirf likhne wala hissa jayega, app kholna nahi. */
+    var plan = buildAgentPlan(text, low, {number:number, who:who, message:message});
+    if(plan){ runAgent(plan); return; }
+
+    var small = smallTalkReply(low);
+    if(small){ askBrain(text, small); return; }
 
     var wantsWhatsApp = /whatsapp|whats app|wa\.me/.test(low);
     var wantsCall = /(\b(call|ring)\b|phone\s+(karo|kar do|lagao|milao))/.test(low) && !wantsWhatsApp;
@@ -1307,7 +1729,7 @@
           type:"link", kind:app[1]+" · ready", needsNumber:false, needsMessage:false,
           title: q ? app[1]+" pe “"+q+"”" : app[1]+" kholo",
           url:url, button:"Final tap — "+app[1]+" kholo",
-          note:"App khul jayega. Post, like, comment — jo karna hai tumhare haath se, main apne man se kuch nahi karunga."
+          note:"Final tap tumhara hoga."
         });
         say(q ? app[1]+" pe “"+q+"” ready hai bhai, final tap dabao."
               : app[1]+" ready hai bhai, final tap se khul jayega.");
@@ -1686,7 +2108,7 @@
   var aiKey = "";
   var BRAIN_STORAGE_KEY = "phoneai_ai_brain_v1";
   var BRAIN_SERVER_URL = "https://phone-ai-server.mjoormjo.workers.dev";
-  var AI_SYSTEM = "Tum Sami bhai ke Phone AI ho, unke dost jaise. Hamesha Roman Hinglish mein, dost wale style mein, saaf aur kaam ka jawab do. Sami ke rules: sirf unke bolne par kaam, paisa/OTP/password/delete par rukna, aur sab kuch full free — kabhi paisa kharch karne ko mat bolo, koi paid plan ya card suggest mat karo.";
+  var AI_SYSTEM = "Tum Sami bhai ke Phone AI ho, unke dost jaise. Hamesha Roman Hinglish mein, dost wale style mein, saaf aur kaam ka jawab do. Sami ke rules: sirf unke bolne par kaam, paisa/OTP/password/delete par rukna, aur sab kuch full free — kabhi paisa kharch karne ko mat bolo, koi paid plan ya card suggest mat karo. App kholne ki baat aaye to lamba limitation note kabhi mat likho; screen touch, settings ya app limitations wali baat bilkul mat karo — bas ek chhoti line bolo ki final tap tumhara hoga.";
 
   function brainProviderName(){ return aiProvider === "groq" ? "Groq" : "Gemini"; }
   function refreshKeyUI(){
