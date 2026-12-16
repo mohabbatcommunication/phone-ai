@@ -1489,67 +1489,96 @@
     return false;
   }
 
+  /* Baat-cheet ki yaad: pichla browser kaam yaad rahe, taaki Sami aage
+     bol sake "ab isme se ye wala kholo / iska matlab batao / aur dhundho". */
+  var browserMemory = {turns: [], sources: []};
+  try{
+    var savedMem = JSON.parse(localStorage.getItem("phoneai_browser_memory_v1") || "null");
+    if(savedMem && savedMem.turns) browserMemory = savedMem;
+  }catch(e){}
+  function saveBrowserMemory(){
+    try{ localStorage.setItem("phoneai_browser_memory_v1", JSON.stringify(browserMemory)); }catch(e){}
+  }
+  function browserContext(){
+    return browserMemory.turns.slice(-4).map(function(t){
+      return "Sami: " + t.order + "\nPhone AI: " + t.answer;
+    }).join("\n");
+  }
+  function isBrowserFollowUp(low){
+    if(!browserMemory.turns.length) return false;
+    /* Gana/story/WhatsApp/call wala naya order purane raste par hi jayega. */
+    if(/(youtube|yt\b|gana|gaana|song|story|kahani|whatsapp|call karo|video edit)/.test(low)) return false;
+    return /^(ab|aur|phir|to|isme|iska|iski|is|ye|yeh|wo|woh|us|uska)\b/.test(low) ||
+      /\b(ye wala|wo wala|pehla wala|dusra wala|iska matlab|matlab batao|aur dhundho|aur batao|aage batao|kholo is|ise kholo|usse|is par|us par)\b/.test(low);
+  }
+
   function runBrowserAgent(text){
     hideAction(); hideBlocked();
-    say("Theek hai bhai, Browser Agent khud web par dekh kar laata hoon.");
-    var labels = ["Soch raha hun", "Web par search kar raha hun",
-                  "Page padh raha hun", "Jawab taiyar"];
+    var low = text.toLowerCase();
+    /* "ye wala kholo" — pichle source ka bada button turant do. */
+    if(/\b(kholo|khol do|open karo)\b/.test(low) && browserMemory.sources.length &&
+       /\b(ye|wo|pehla|dusra|tisra|wala|ise|usse)\b/.test(low) &&
+       !/(search|dhundho|batao)/.test(low)){
+      var pick = /dusra|doosra|2/.test(low) ? 1 : (/tisra|teesra|3/.test(low) ? 2 : 0);
+      var src = browserMemory.sources[Math.min(pick, browserMemory.sources.length - 1)];
+      say("Ye raha bhai — " + (src.title || "site") + " ka button, tap karo.");
+      showAgentButton({kind:"Source · asal site", title:src.title || src.url, url:src.url,
+        button:"Site kholo", note:"Final tap tumhara hoga."});
+      report("Browser Agent: pichla source kholne ka button diya");
+      return;
+    }
+
+    say(browserMemory.turns.length
+      ? "Theek hai bhai, pichli baat yaad hai — live dekh kar aage ka kaam karta hoon."
+      : "Theek hai bhai, Browser Agent live web par kaam karke laata hoon. Steps dekho:");
+
     var box = document.createElement("div");
     box.className = "steps agent show";
     box.setAttribute("aria-live", "polite");
     var head = document.createElement("h3");
-    head.textContent = "Browser Agent · kaam chal raha hai";
+    head.textContent = "Browser Agent · live kaam chal raha hai";
     box.appendChild(head);
     var list = document.createElement("ol");
     box.appendChild(list);
-    var items = labels.map(function(label){
-      var li = document.createElement("li");
-      var mark = document.createElement("span");
-      mark.className = "st"; mark.textContent = "·";
-      var lab = document.createElement("span");
-      lab.textContent = label;
-      li.appendChild(mark); li.appendChild(lab);
-      list.appendChild(li);
-      return {li:li, mark:mark};
-    });
     var note = document.createElement("p");
     note.className = "finalnote";
-    note.textContent = "iPhone par dusre app ke andar tap nahi hota — kaam yahin karke dunga, asal site ka button neeche milega.";
+    note.textContent = "iPhone par dusre app ke andar tap nahi hota — kaam yahin live karke dunga, asal site ka button neeche milega.";
     box.appendChild(note);
     $("chatMessages").appendChild(box);
     scrollChat();
 
-    var stepAt = 0, finished = false;
-    function setStep(i){
-      items.forEach(function(it, j){
-        it.li.classList.toggle("doing", j === i);
-        it.li.classList.toggle("done", j < i);
-        it.mark.textContent = j < i ? "✓" : (j === i ? String(j + 1) : "·");
+    /* Live step: jaise-jaise kaam ho, ek-ek line screen par aaye. */
+    var liveItems = [];
+    function liveStep(label){
+      liveItems.forEach(function(it){
+        it.li.classList.remove("doing"); it.li.classList.add("done");
+        it.mark.textContent = "✓";
       });
+      var li = document.createElement("li");
+      li.className = "doing";
+      var mark = document.createElement("span");
+      mark.className = "st"; mark.textContent = String(liveItems.length + 1);
+      var lab = document.createElement("span");
+      lab.textContent = label;
+      li.appendChild(mark); li.appendChild(lab);
+      list.appendChild(li);
+      liveItems.push({li:li, mark:mark, label:lab});
+      scrollChat();
+      return liveItems[liveItems.length - 1];
+    }
+    function liveDone(label){
+      var it = liveItems[liveItems.length - 1];
+      if(it && label) it.label.textContent = label;
+      if(it){ it.li.classList.remove("doing"); it.li.classList.add("done"); it.mark.textContent = "✓"; }
       scrollChat();
     }
-    setStep(0);
-    var timer = setInterval(function(){
-      if(finished || stepAt >= 2) return;
-      stepAt++;
-      setStep(stepAt);
-    }, 2600);
-
-    function finish(ok){
-      finished = true;
-      clearInterval(timer);
-      if(ok){
-        items.forEach(function(it){
-          it.li.classList.remove("doing"); it.li.classList.add("done");
-          it.mark.textContent = "✓";
-        });
-        head.textContent = "Browser Agent · jawab taiyar ✓";
-      } else {
-        items[stepAt].li.classList.remove("doing");
-        items[stepAt].li.classList.add("failed");
-        items[stepAt].mark.textContent = "✕";
-        head.textContent = "Browser Agent · web wala hissa ruk gaya";
+    function liveFail(label){
+      var it = liveItems[liveItems.length - 1];
+      if(it){
+        if(label) it.label.textContent = label;
+        it.li.classList.remove("doing"); it.li.classList.add("failed"); it.mark.textContent = "✕";
       }
+      head.textContent = "Browser Agent · ek step ruk gaya, dusra rasta try karta hoon";
       scrollChat();
     }
 
@@ -1565,76 +1594,110 @@
         });
       });
     }
-
+    function remember(answer, sources){
+      browserMemory.turns.push({order:text, answer:String(answer || "").slice(0, 700)});
+      if(browserMemory.turns.length > 6) browserMemory.turns = browserMemory.turns.slice(-6);
+      if(sources && sources.length) browserMemory.sources = sources.slice(0, 3);
+      saveBrowserMemory();
+    }
+    function googleButton(){
+      showAgentButton({
+        kind: "Google search · ready",
+        title: "Search: " + text,
+        url: "https://www.google.com/search?q=" + encodeURIComponent(text),
+        button: "Chrome pe search kholo",
+        note: "Final tap tumhara hoga."
+      });
+    }
     function fallbackBrain(why){
-      /* Server par browser wala hissa abhi chalu na ho ya web na mile to
-         purana dimaag jawab dega — app tootega nahi, aur saaf bolega. */
-      finish(false);
       say(why);
       var typing = showTyping("Thinking");
-      askAI(text).then(function(answer){
+      askAI((browserContext() ? "Pichli baat:\n" + browserContext() + "\n\n" : "") + text).then(function(answer){
         hideTyping(typing);
-        say(cleanBrainAnswer(answer));
-        showAgentButton({
-          kind: "Google search · ready",
-          title: "Search: " + text,
-          url: "https://www.google.com/search?q=" + encodeURIComponent(text),
-          button: "Chrome pe search kholo",
-          note: "Final tap tumhara hoga."
-        });
+        var clean = cleanBrainAnswer(answer);
+        say(clean);
+        remember(clean, []);
+        googleButton();
         report("Browser Agent: web nahi chala, dimaag se jawab diya — " + text);
       }).catch(function(err){
         hideTyping(typing);
         say(aiErrorMessage(err));
+        googleButton();
         report("Browser Agent nahi chala: " + aiErrorMessage(err));
       });
     }
 
-    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
-    var abortTimer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 90000) : null;
-    var opts = {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({mode: "browse", prompt: text})
-    };
-    if(ctrl) opts.signal = ctrl.signal;
-    fetch(BRAIN_SERVER_URL, opts).then(function(res){
-      return res.json().catch(function(){ return null; }).then(function(data){
-        if(abortTimer) clearTimeout(abortTimer);
-        var answer = data && typeof data.text === "string" ? data.text.trim() : "";
-        if(!res.ok || !data || data.error || !answer){
-          fallbackBrain("Bhai, web wala hissa abhi jawab nahi de raha — dimaag se jawab laata hoon.");
-          return;
-        }
-        if(typeof data.usedWeb === "undefined" && !data.sources){
-          /* Purana server: browser wala hissa abhi deploy nahi hua. */
-          finish(false);
-          say("Bhai, browser wala hissa server par abhi chalu nahi hai, isliye web par nahi dekh paya. Dimaag ka jawab ye raha:");
-          say(cleanBrainAnswer(answer));
-          showAgentButton({
-            kind: "Google search · ready",
-            title: "Search: " + text,
-            url: "https://www.google.com/search?q=" + encodeURIComponent(text),
-            button: "Chrome pe search kholo",
-            note: "Final tap tumhara hoga."
-          });
-          report("Browser Agent: server purana hai, dimaag se jawab diya — " + text);
-          return;
-        }
-        finish(true);
-        say(cleanBrainAnswer(answer));
-        if(data.sources && data.sources.length) showSources(data.sources);
-        else showAgentButton({
-          kind: "Google search · ready",
-          title: "Search: " + text,
-          url: "https://www.google.com/search?q=" + encodeURIComponent(text),
-          button: "Chrome pe search kholo",
-          note: "Final tap tumhara hoga."
+    function serverCall(payload){
+      var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 90000) : null;
+      var opts = {method:"POST", headers:{"Content-Type":"application/json"},
+                  body: JSON.stringify(payload)};
+      if(ctrl) opts.signal = ctrl.signal;
+      return fetch(BRAIN_SERVER_URL, opts).then(function(res){
+        return res.json().catch(function(){ return null; }).then(function(data){
+          if(timer) clearTimeout(timer);
+          if(!res.ok || !data || data.error) throw {code:"server", data:data};
+          return data;
         });
-        report("Browser Agent ne web se jawab diya — " + text);
+      }, function(err){ if(timer) clearTimeout(timer); throw err; });
+    }
+
+    var context = browserContext();
+    liveStep("Soch raha hun — order samajh gaya");
+    liveDone("Order samajh gaya");
+
+    /* Live kaam teen tukdon mein: search -> page padho -> jawab.
+       Server purana ho to ek-saath wala rasta, wo bhi na chale to dimaag. */
+    liveStep("Web par search kar raha hun…");
+    serverCall({mode:"browse_search", prompt:text, context:context}).then(function(found){
+      if(!found.results && typeof found.text === "string"){
+        /* Purana server live tukde nahi jaanta — usi ka jawab de do. */
+        liveFail("Live search wala hissa server par abhi chalu nahi hai");
+        say("Bhai, browser wala hissa server par abhi chalu nahi hai, isliye web par live nahi dekh paya. Dimaag ka jawab ye raha:");
+        var cleanOld = cleanBrainAnswer(found.text);
+        say(cleanOld);
+        remember(cleanOld, []);
+        googleButton();
+        return null;
+      }
+      var results = found.results || [];
+      liveDone("Web par search kiya: “" + (found.query || text) + "” — " + results.length + " result mile");
+      if(!results.length){
+        liveStep("Koi result nahi mila — dusra rasta try karta hoon");
+        liveFail("Web par kuch nahi mila");
+        fallbackBrain("Bhai, web par is baar kuch nahi mila — dimaag se jawab laata hoon.");
+        return null;
+      }
+      results.slice(0, 3).forEach(function(r, i){
+        liveStep("Result " + (i + 1) + " mila: " + (r.title || r.url));
+        liveDone("Result " + (i + 1) + " mila: " + (r.title || r.url));
+      });
+      liveStep("Page khol kar padh raha hun…");
+      return serverCall({mode:"browse_read", prompt:text, results:results}).then(function(read){
+        var pages = read.pages || [];
+        if(pages.length){
+          liveDone("Page padha: " + pages.map(function(p){ return p.title; }).join(" · "));
+        } else {
+          liveFail("Page nahi khula — search wali jankari se jawab banata hoon");
+          pages = results.slice(0, 3).filter(function(r){ return r.snippet; })
+            .map(function(r){ return {title:r.title, url:r.url, text:r.snippet}; });
+        }
+        liveStep("Jawab taiyar kar raha hun…");
+        return serverCall({mode:"browse_answer", prompt:text, context:context, pages:pages})
+          .then(function(out){
+            liveDone("Jawab taiyar hai");
+            head.textContent = "Browser Agent · kaam ho gaya ✓";
+            var clean = cleanBrainAnswer(out.text || "");
+            say(clean);
+            remember(clean, out.sources || []);
+            if(out.sources && out.sources.length) showSources(out.sources);
+            else googleButton();
+            say("Aur kuch karna ho to bolo bhai — jaise “ab isme se pehla wala kholo” ya “aur dhundho”.");
+            report("Browser Agent ne live web se jawab diya — " + text);
+          });
       });
     }).catch(function(){
-      if(abortTimer) clearTimeout(abortTimer);
+      liveFail("Web tak nahi pahunch paya");
       fallbackBrain("Bhai, web tak nahi pahunch paya — dimaag se jawab laata hoon.");
     });
   }
@@ -2016,7 +2079,7 @@
 
     /* Browser Agent wala order: agent khud web par search karke, page
        padh kar yahin jawab dega — sirf button dekar nahi chhodega. */
-    if(isBrowserOrder(text, low)){ runBrowserAgent(text); return; }
+    if(isBrowserOrder(text, low) || isBrowserFollowUp(low)){ runBrowserAgent(text); return; }
 
     /* Gana/video/search wala order: turant bada tap-wala button do.
        Sirf baat mein "laga diya" bolna kabhi nahi — Sami ko saaf dikhna
